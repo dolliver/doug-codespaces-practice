@@ -31,7 +31,7 @@ def paginate(
     transform: Callable[[Any], Any] = lambda x: x,
 ) -> dict:
     total = session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
-    offset = params.page * params.page_size
+    offset = (params.page - 1) * params.page_size
     rows = session.scalars(stmt.limit(params.page_size).offset(offset)).all()
     return {
         "page": params.page,
