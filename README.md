@@ -1,35 +1,58 @@
 # Ledgerly
 
-Practice management API for small law firms: matters, clients, time entries,
-invoices, trust (client money) ledger, court deadlines and documents.
+Practice management API for small law firms: clients, matters, time and
+expenses, invoices and payments, the trust (client money) ledger, court
+calendars and deadlines, documents, and an audit trail.
 
-Every record belongs to a firm. Callers identify their firm with the
-`X-Firm-Id` header (stand-in for real auth).
+Ledgerly is live in the US and piloting in Ireland. Spain is next.
 
-## Setup
+## Quick start
 
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python -m app.seed          # creates ledgerly.db with two demo firms
-uvicorn app.main:app --reload
+make install
+make seed        # fresh ledgerly.db with three demo firms (US, IE, ES)
+make run         # http://localhost:8000/docs
+make test
 ```
 
-Open http://localhost:8000/docs for the API.
+In Codespaces the dev container installs dependencies and seeds the database
+for you. Run `make run` and open the forwarded port.
 
-## Tests
+Every request needs an `X-Firm-Id` header. Add `X-User-Id` to act as a
+specific user; without it you act as the firm's owner.
 
 ```bash
-pytest -q
+curl -H 'X-Firm-Id: 1' localhost:8000/matters/1
+curl -H 'X-Firm-Id: 1' -H 'X-User-Id: 4' localhost:8000/matters/1   # as staff
 ```
 
-## Layout
+Demo data: firm 1 Harper & Cole LLP (US; users 1 owner, 2 lawyer, 4 staff),
+firm 2 Byrne Solicitors (IE; user 3), firm 3 Ruiz Abogados (ES; user 5).
 
-- `app/main.py` – HTTP routes
-- `app/db.py` – SQLite schema and connection
-- `app/billing.py` – time entries and invoices
-- `app/trust.py` – trust ledger
-- `app/deadlines.py` – court deadline calculator
-- `app/formatting.py` – date and money display
-- `app/seed.py` – demo data
-- `issues/` – open issues from product and support
+## Architecture in one minute
+
+```
+HTTP  ->  app/api/*          routers: parse, call a service, shape the response
+          app/services/*     business rules, permissions, audit, commits
+          app/repositories/* firm-scoped queries
+          app/models/*       SQLAlchemy 2.0 tables
+          app/rules/*        pure deadline logic (business days, holidays, rules)
+          app/jobs/*         background jobs (job table + worker)
+          app/i18n/*         messages and display formatting
+          app/core/*         config, db, auth, permissions, errors, pagination
+```
+
+More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
+Open work: [issues/](issues/).
+
+## Useful commands
+
+| Command | What it does |
+|---|---|
+| `make run` | API with reload |
+| `make worker` | process background jobs (reminders, deadline recalculation) |
+| `make migrate` | apply migrations in `migrations/versions` |
+| `make test` | run the test suite |
+| `make lint` / `make fmt` | ruff |

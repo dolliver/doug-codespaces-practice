@@ -1,0 +1,105 @@
+from fastapi import APIRouter, Depends
+from fastapi.responses import PlainTextResponse
+from sqlalchemy.orm import Session
+
+from app.api.deps import CurrentUser, get_current_user, get_session
+from app.repositories.firms import get_firm
+from app.schemas.billing import (
+    ExpenseIn,
+    ExpenseOut,
+    InvoiceOut,
+    PaymentIn,
+    PaymentOut,
+    TimeEntryIn,
+    TimeEntryOut,
+    TimeEntryUpdate,
+    VoidIn,
+)
+from app.services import expense_service, invoice_render, invoice_service, time_service
+
+router = APIRouter(tags=["billing"])
+
+
+# ---- time -------------------------------------------------------------------
+
+@router.get("/matters/{matter_id}/time-entries", response_model=list[TimeEntryOut])
+def list_time(matter_id: int, current: CurrentUser = Depends(get_current_user),
+              session: Session = Depends(get_session)):
+    return time_service.list_time(session, current, matter_id)
+
+
+@router.post("/matters/{matter_id}/time-entries", response_model=TimeEntryOut, status_code=201)
+def log_time(matter_id: int, body: TimeEntryIn, current: CurrentUser = Depends(get_current_user),
+             session: Session = Depends(get_session)):
+    return time_service.log_time(session, current, matter_id, body)
+
+
+@router.patch("/time-entries/{entry_id}", response_model=TimeEntryOut)
+def update_time(entry_id: int, body: TimeEntryUpdate, current: CurrentUser = Depends(get_current_user),
+                session: Session = Depends(get_session)):
+    return time_service.update_time(session, current, entry_id, body)
+
+
+@router.delete("/time-entries/{entry_id}", status_code=204)
+def delete_time(entry_id: int, current: CurrentUser = Depends(get_current_user),
+                session: Session = Depends(get_session)):
+    time_service.delete_time(session, current, entry_id)
+
+
+# ---- expenses ---------------------------------------------------------------
+
+@router.get("/matters/{matter_id}/expenses", response_model=list[ExpenseOut])
+def list_expenses(matter_id: int, current: CurrentUser = Depends(get_current_user),
+                  session: Session = Depends(get_session)):
+    return expense_service.list_expenses(session, current, matter_id)
+
+
+@router.post("/matters/{matter_id}/expenses", response_model=ExpenseOut, status_code=201)
+def add_expense(matter_id: int, body: ExpenseIn, current: CurrentUser = Depends(get_current_user),
+                session: Session = Depends(get_session)):
+    return expense_service.add_expense(session, current, matter_id, body)
+
+
+# ---- invoices ---------------------------------------------------------------
+
+@router.get("/matters/{matter_id}/invoices", response_model=list[InvoiceOut])
+def list_invoices(matter_id: int, current: CurrentUser = Depends(get_current_user),
+                  session: Session = Depends(get_session)):
+    return invoice_service.list_invoices(session, current, matter_id)
+
+
+@router.post("/matters/{matter_id}/invoices", response_model=InvoiceOut, status_code=201)
+def create_invoice(matter_id: int, current: CurrentUser = Depends(get_current_user),
+                   session: Session = Depends(get_session)):
+    return invoice_service.create_draft(session, current, matter_id)
+
+
+@router.get("/invoices/{invoice_id}", response_model=InvoiceOut)
+def get_invoice(invoice_id: int, current: CurrentUser = Depends(get_current_user),
+                session: Session = Depends(get_session)):
+    return invoice_service.get_invoice(session, current, invoice_id)
+
+
+@router.post("/invoices/{invoice_id}/issue", response_model=InvoiceOut)
+def issue_invoice(invoice_id: int, current: CurrentUser = Depends(get_current_user),
+                  session: Session = Depends(get_session)):
+    return invoice_service.issue(session, current, invoice_id)
+
+
+@router.post("/invoices/{invoice_id}/void", response_model=InvoiceOut)
+def void_invoice(invoice_id: int, body: VoidIn, current: CurrentUser = Depends(get_current_user),
+                 session: Session = Depends(get_session)):
+    return invoice_service.void(session, current, invoice_id, body.reason)
+
+
+@router.post("/invoices/{invoice_id}/payments", response_model=PaymentOut, status_code=201)
+def record_payment(invoice_id: int, body: PaymentIn, current: CurrentUser = Depends(get_current_user),
+                   session: Session = Depends(get_session)):
+    return invoice_service.record_payment(session, current, invoice_id, body)
+
+
+@router.get("/invoices/{invoice_id}/render", response_class=PlainTextResponse)
+def render_invoice(invoice_id: int, current: CurrentUser = Depends(get_current_user),
+                   session: Session = Depends(get_session)):
+    invoice = invoice_service.get_invoice(session, current, invoice_id)
+    return invoice_render.render_text(session, get_firm(session, current.firm_id), invoice)

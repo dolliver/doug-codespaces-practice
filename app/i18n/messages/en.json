@@ -1,0 +1,16 @@
+{
+  "invoice.title": "Invoice",
+  "invoice.number": "Number",
+  "invoice.date": "Date",
+  "invoice.due": "Due",
+  "invoice.matter": "Matter",
+  "invoice.bill_to": "Bill to",
+  "invoice.subtotal": "Subtotal",
+  "invoice.tax": "Sales tax",
+  "invoice.total": "Total",
+  "invoice.paid": "Paid",
+  "invoice.balance": "Balance due",
+  "invoice.draft": "DRAFT",
+  "reminder.subject": "Reminder: invoice {number} is overdue",
+  "reminder.body": "Dear {client},\n\nInvoice {number} for {amount} was due on {due}. Please arrange payment.\n\n{firm}"
+}

@@ -1,0 +1,46 @@
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.api.deps import CurrentUser, PageParams, get_current_user, get_session, page_params
+from app.schemas.common import Page
+from app.schemas.firms import ClientIn, ClientOut, ClientUpdate
+from app.schemas.trust import LedgerRow, TrustBalanceOut
+from app.services import client_service, trust_service
+
+router = APIRouter(prefix="/clients", tags=["clients"])
+
+
+@router.get("", response_model=Page[ClientOut])
+def list_clients(params: PageParams = Depends(page_params), current: CurrentUser = Depends(get_current_user),
+                 session: Session = Depends(get_session)):
+    return client_service.list_clients(session, current, params, ClientOut.model_validate)
+
+
+@router.post("", response_model=ClientOut, status_code=201)
+def create_client(body: ClientIn, current: CurrentUser = Depends(get_current_user),
+                  session: Session = Depends(get_session)):
+    return client_service.create_client(session, current, body)
+
+
+@router.get("/{client_id}", response_model=ClientOut)
+def get_client(client_id: int, current: CurrentUser = Depends(get_current_user),
+               session: Session = Depends(get_session)):
+    return client_service.get_client(session, current, client_id)
+
+
+@router.patch("/{client_id}", response_model=ClientOut)
+def update_client(client_id: int, body: ClientUpdate, current: CurrentUser = Depends(get_current_user),
+                  session: Session = Depends(get_session)):
+    return client_service.update_client(session, current, client_id, body)
+
+
+@router.get("/{client_id}/trust-balance", response_model=TrustBalanceOut)
+def trust_balance(client_id: int, current: CurrentUser = Depends(get_current_user),
+                  session: Session = Depends(get_session)):
+    return {"client_id": client_id, "balance": trust_service.client_balance(session, current, client_id)}
+
+
+@router.get("/{client_id}/trust-ledger", response_model=list[LedgerRow])
+def trust_ledger(client_id: int, current: CurrentUser = Depends(get_current_user),
+                 session: Session = Depends(get_session)):
+    return trust_service.ledger(session, current, client_id)

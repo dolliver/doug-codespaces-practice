@@ -1,0 +1,18 @@
+[project]
+name = "ledgerly"
+version = "0.9.0"
+description = "Practice management API for small law firms"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:logging"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008", "UP017", "UP042"]  # Depends() defaults; keep timezone.utc and str-Enum style
