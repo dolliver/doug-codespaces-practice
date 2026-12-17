@@ -51,7 +51,7 @@ class DocumentIn(BaseModel):
 
 @app.get("/matters")
 def list_matters(page: int = 1, page_size: int = 20, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
-    offset = page * page_size
+    offset = (page - 1) * page_size
     rows = conn.execute(
         "SELECT * FROM matter WHERE firm_id = ? ORDER BY id LIMIT ? OFFSET ?",
         (firm_id, page_size, offset),

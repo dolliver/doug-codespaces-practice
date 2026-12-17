@@ -18,9 +18,20 @@ def test_cannot_create_matter_for_other_firms_client(client):
     assert r.status_code == 404
 
 
-def test_list_matters_first_page(client):
+def create_matters(client):
     for i in range(30):
         client.post("/matters", json={"client_id": 1, "title": f"m{i}"}, headers=headers(1))
+
+
+def test_list_matters_first_page(client):
+    create_matters(client)
     page1 = client.get("/matters?page=1&page_size=10", headers=headers(1)).json()["items"]
     assert len(page1) == 10
     assert page1[0]["title"] == "Acme v. Widgetco"
+
+
+def test_list_matters_second_page(client):
+    create_matters(client)
+    page2 = client.get("/matters?page=2&page_size=10", headers=headers(1)).json()["items"]
+    assert len(page2) == 10
+    assert page2[0]["title"] == "m8"
