@@ -1,10 +1,28 @@
 {
   "name": "ledgerly",
   "image": "mcr.microsoft.com/devcontainers/python:3.11",
-  "postCreateCommand": "pip install -r requirements.txt && python -m app.seed",
-  "forwardPorts": [8000],
-  "portsAttributes": { "8000": { "label": "Ledgerly API" } },
+  "postCreateCommand": "pip install -r requirements.txt && python -m app.seed && npm install -g @anthropic-ai/claude-code",
+  "forwardPorts": [
+    8000
+  ],
+  "portsAttributes": {
+    "8000": {
+      "label": "Ledgerly API"
+    }
+  },
   "customizations": {
-    "vscode": { "extensions": ["ms-python.python", "charliermarsh.ruff"] }
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "anthropic.claude-code"
+      ]
+    }
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "lts"
+    },
+    "ghcr.io/devcontainers/features/sshd:1": {}
   }
 }
