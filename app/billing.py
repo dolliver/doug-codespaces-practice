@@ -1,6 +1,12 @@
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 
 TAX_RATE = 0.0825  # sales tax on legal services
+CENT = Decimal("0.01")
+
+
+def round_cents(value):
+    return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def add_time_entry(conn, firm_id, matter_id, user_id, worked_on, hours, description=""):
@@ -32,17 +38,30 @@ def create_invoice(conn, firm_id, matter_id, issued_on=None):
     if not entries:
         raise ValueError("nothing to bill")
 
-    subtotal = 0.0
-    for e in entries:
-        subtotal += e["hours"] * e["rate"]
-    tax = subtotal * TAX_RATE
-    total = subtotal + tax
+    subtotal = sum(
+        (
+            Decimal(str(e["hours"])) * Decimal(str(e["rate"]))
+            for e in entries
+        ),
+        Decimal("0"),
+    )
+    subtotal = round_cents(subtotal)
+    tax = round_cents(subtotal * Decimal(str(TAX_RATE)))
+    total = round_cents(subtotal + tax)
 
     issued_on = issued_on or date.today().isoformat()
     cur = conn.execute(
         "INSERT INTO invoice (firm_id, matter_id, number, issued_on, subtotal, tax, total)"
         " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (firm_id, matter_id, next_invoice_number(conn, firm_id), issued_on, subtotal, tax, total),
+        (
+            firm_id,
+            matter_id,
+            next_invoice_number(conn, firm_id),
+            issued_on,
+            float(subtotal),
+            float(tax),
+            float(total),
+        ),
     )
     invoice_id = cur.lastrowid
     conn.executemany(

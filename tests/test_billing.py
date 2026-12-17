@@ -22,3 +22,19 @@ def test_invoice_totals(client):
     assert inv["subtotal"] == 301.70
     assert inv["tax"] == 24.89
     assert inv["total"] == 326.59
+
+
+def test_invoice_rounds_half_cent(client, conn):
+    conn.execute("UPDATE user SET hourly_rate = 0.5 WHERE id = 1")
+    conn.commit()
+    client.post(
+        "/matters/1/time-entries",
+        json={"user_id": 1, "worked_on": "2026-03-02", "hours": 0.01},
+        headers=headers(1),
+    )
+
+    inv = client.post("/matters/1/invoices", headers=headers(1)).json()
+
+    assert inv["subtotal"] == 0.01
+    assert inv["tax"] == 0.00
+    assert inv["total"] == 0.01
