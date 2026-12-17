@@ -124,8 +124,17 @@ def render_invoice(invoice_id: int, firm_id=Depends(firm_id_header), conn=Depend
 
 # ---- trust -----------------------------------------------------------------
 
+def _validate_trust_client(conn, firm_id, client_id):
+    client = conn.execute(
+        "SELECT id FROM client WHERE id = ? AND firm_id = ?", (client_id, firm_id)
+    ).fetchone()
+    if client is None:
+        raise HTTPException(404, "client not found")
+
+
 @app.post("/trust/deposits", status_code=201)
 def trust_deposit(body: TrustIn, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    _validate_trust_client(conn, firm_id, body.client_id)
     try:
         bal = trust.deposit(conn, firm_id, body.client_id, body.amount, body.memo)
     except ValueError as e:
@@ -135,6 +144,7 @@ def trust_deposit(body: TrustIn, firm_id=Depends(firm_id_header), conn=Depends(g
 
 @app.post("/trust/withdrawals", status_code=201)
 def trust_withdraw(body: TrustIn, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    _validate_trust_client(conn, firm_id, body.client_id)
     try:
         bal = trust.withdraw(conn, firm_id, body.client_id, body.amount, body.memo)
     except trust.InsufficientFunds as e:

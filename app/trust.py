@@ -42,12 +42,20 @@ def deposit(conn, firm_id, client_id, amount, memo=""):
 def withdraw(conn, firm_id, client_id, amount, memo=""):
     if amount <= 0:
         raise ValueError("amount must be positive")
-    if firm_trust_balance(conn, firm_id) < amount:
-        raise InsufficientFunds("not enough money in trust")
-    conn.execute(
-        "INSERT INTO trust_transaction (firm_id, client_id, kind, amount, memo, created_at)"
-        " VALUES (?, ?, 'withdrawal', ?, ?, ?)",
-        (firm_id, client_id, amount, memo, _now()),
-    )
-    conn.commit()
-    return client_trust_balance(conn, firm_id, client_id)
+    committed = False
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if client_trust_balance(conn, firm_id, client_id) < amount:
+            raise InsufficientFunds("not enough money in trust")
+        conn.execute(
+            "INSERT INTO trust_transaction (firm_id, client_id, kind, amount, memo, created_at)"
+            " VALUES (?, ?, 'withdrawal', ?, ?, ?)",
+            (firm_id, client_id, amount, memo, _now()),
+        )
+        bal = client_trust_balance(conn, firm_id, client_id)
+        conn.commit()
+        committed = True
+        return bal
+    finally:
+        if not committed:
+            conn.rollback()
