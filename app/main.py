@@ -183,7 +183,9 @@ def list_documents(matter_id: int, firm_id=Depends(firm_id_header), conn=Depends
 
 @app.get("/documents/{document_id}")
 def get_document(document_id: int, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
-    row = conn.execute("SELECT * FROM document WHERE id = ?", (document_id,)).fetchone()
+    row = conn.execute(
+        "SELECT * FROM document WHERE id = ? AND firm_id = ?", (document_id, firm_id)
+    ).fetchone()
     if row is None:
         raise HTTPException(404, "document not found")
     return dict(row)
