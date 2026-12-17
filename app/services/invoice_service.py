@@ -1,6 +1,7 @@
 """Invoice lifecycle: draft -> issued -> (partially) paid, or void."""
 
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.orm import Session
 
@@ -18,6 +19,7 @@ from app.services import audit_service, trust_service
 from app.services.matter_service import get_matter
 
 PAYMENT_METHODS = {"card", "bank", "trust"}
+CENT = Decimal("0.01")
 
 
 def get_invoice(session: Session, current: CurrentUser, invoice_id: int) -> Invoice:
@@ -85,12 +87,14 @@ def _line_for_expense(invoice: Invoice, expense: Expense) -> InvoiceLine:
 
 
 def _recalculate_totals(invoice: Invoice) -> None:
-    subtotal = 0.0
-    for line in invoice.lines:
-        subtotal += line.amount
-    invoice.subtotal = subtotal
-    invoice.tax = subtotal * settings.sales_tax_rate
-    invoice.total = invoice.subtotal + invoice.tax
+    subtotal = sum((Decimal(str(line.amount)) for line in invoice.lines), Decimal("0"))
+    subtotal = subtotal.quantize(CENT, rounding=ROUND_HALF_UP)
+    tax = (subtotal * Decimal(str(settings.sales_tax_rate))).quantize(CENT, rounding=ROUND_HALF_UP)
+    total = (subtotal + tax).quantize(CENT, rounding=ROUND_HALF_UP)
+
+    invoice.subtotal = float(subtotal)
+    invoice.tax = float(tax)
+    invoice.total = float(total)
 
 
 def issue(session: Session, current: CurrentUser, invoice_id: int) -> Invoice:
