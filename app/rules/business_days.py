@@ -21,7 +21,7 @@ def add_business_days(start: date, days: int, jurisdiction: str = "US-FED") -> d
     current = start
     counted = 0
     while counted < days:
-        if current.weekday() < 5:
+        if is_business_day(current, jurisdiction):
             counted += 1
         current += timedelta(days=1)
     return current

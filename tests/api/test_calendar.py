@@ -24,6 +24,12 @@ def test_manual_deadline_calendar_days(client):
     assert r.json()["due_on"] == "2026-03-23"
 
 
+def test_response_deadline_skips_us_fed_holidays(client):
+    r = client.get("/deadlines/response?served_on=2026-12-18&days=10", headers=H)
+    assert r.status_code == 200
+    assert r.json()["due_on"] == "2027-01-05"
+
+
 def test_unknown_rule(client):
     r = client.post("/matters/1/deadlines", json={"rule_code": "NOPE", "trigger_date": "2026-03-02"}, headers=H)
     assert r.status_code == 400

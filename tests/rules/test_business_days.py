@@ -2,7 +2,12 @@ from datetime import date
 
 import pytest
 
-from app.rules.business_days import is_business_day, next_business_day, subtract_business_days
+from app.rules.business_days import (
+    add_business_days,
+    is_business_day,
+    next_business_day,
+    subtract_business_days,
+)
 
 
 def test_weekend_is_not_business_day():
@@ -21,6 +26,10 @@ def test_holidays_are_per_jurisdiction():
 
 def test_next_business_day_skips_weekend():
     assert next_business_day(date(2026, 3, 7)) == date(2026, 3, 9)
+
+
+def test_add_business_days_skips_us_fed_holidays():
+    assert add_business_days(date(2026, 12, 18), 10) == date(2027, 1, 5)
 
 
 def test_subtract_business_days_skips_holiday():
