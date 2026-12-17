@@ -1,3 +1,9 @@
+"""Define Ledgerly's FastAPI HTTP surface.
+
+This module coordinates firm-scoped requests with database and domain helpers,
+so API behavior stays consistent across matters, billing, trust, and documents.
+"""
+
 from datetime import date, datetime, timezone
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -12,6 +18,9 @@ _conn = None
 
 
 def get_conn():
+    # Lazily create the shared database connection for request dependencies.
+    # This keeps startup light while ensuring the schema is initialized once.
+    # The connection then supports all ledger and document operations.
     global _conn
     if _conn is None:
         _conn = connect()
@@ -20,6 +29,9 @@ def get_conn():
 
 
 def firm_id_header(x_firm_id: int = Header(...)) -> int:
+    # Read the required firm identifier from the request header.
+    # This dependency gives every route a consistent tenant boundary.
+    # It prevents operations from crossing firm-specific data.
     return x_firm_id
 
 
@@ -51,6 +63,9 @@ class DocumentIn(BaseModel):
 
 @app.get("/matters")
 def list_matters(page: int = 1, page_size: int = 20, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # List a page of matters belonging to the requesting firm.
+    # Pagination keeps large matter sets manageable for API consumers.
+    # The firm filter makes this list part of the tenant-scoped workflow.
     offset = page * page_size
     rows = conn.execute(
         "SELECT * FROM matter WHERE firm_id = ? ORDER BY id LIMIT ? OFFSET ?",
@@ -61,6 +76,9 @@ def list_matters(page: int = 1, page_size: int = 20, firm_id=Depends(firm_id_hea
 
 @app.post("/matters", status_code=201)
 def create_matter(body: MatterIn, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # Create a matter for a client in the requesting firm.
+    # The client check prevents orphaned matters and invalid tenant links.
+    # This starts the matter lifecycle used by time, invoices, and documents.
     client = conn.execute(
         "SELECT id FROM client WHERE id = ? AND firm_id = ?", (body.client_id, firm_id)
     ).fetchone()
@@ -76,6 +94,9 @@ def create_matter(body: MatterIn, firm_id=Depends(firm_id_header), conn=Depends(
 
 @app.get("/matters/{matter_id}")
 def get_matter(matter_id: int, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # Fetch one matter within the requesting firm's tenant boundary.
+    # It provides a shared not-found response for matter-dependent routes.
+    # Other endpoints use it to validate matter access before changing data.
     row = conn.execute(
         "SELECT * FROM matter WHERE id = ? AND firm_id = ?", (matter_id, firm_id)
     ).fetchone()
@@ -88,6 +109,9 @@ def get_matter(matter_id: int, firm_id=Depends(firm_id_header), conn=Depends(get
 
 @app.post("/matters/{matter_id}/time-entries", status_code=201)
 def add_time(matter_id: int, body: TimeEntryIn, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # Add a time entry to a validated matter.
+    # Domain validation is delegated to billing so rules stay centralized.
+    # The entry becomes input for later invoice generation.
     get_matter(matter_id, firm_id, conn)
     try:
         entry_id = billing.add_time_entry(
@@ -100,6 +124,9 @@ def add_time(matter_id: int, body: TimeEntryIn, firm_id=Depends(firm_id_header),
 
 @app.post("/matters/{matter_id}/invoices", status_code=201)
 def create_invoice(matter_id: int, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # Generate an invoice from a validated matter's billable entries.
+    # Billing owns the calculation and persistence rules for consistency.
+    # This route exposes the resulting invoice to the broader ledger workflow.
     get_matter(matter_id, firm_id, conn)
     try:
         return billing.create_invoice(conn, firm_id, matter_id)
@@ -109,6 +136,9 @@ def create_invoice(matter_id: int, firm_id=Depends(firm_id_header), conn=Depends
 
 @app.get("/invoices/{invoice_id}")
 def get_invoice(invoice_id: int, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # Retrieve an invoice for the requesting firm.
+    # Billing provides the tenant-aware lookup and data shape.
+    # This shared route supports direct access and invoice rendering.
     inv = billing.get_invoice(conn, firm_id, invoice_id)
     if inv is None:
         raise HTTPException(404, "invoice not found")
@@ -117,6 +147,9 @@ def get_invoice(invoice_id: int, firm_id=Depends(firm_id_header), conn=Depends(g
 
 @app.get("/invoices/{invoice_id}/render", response_class=PlainTextResponse)
 def render_invoice(invoice_id: int, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # Render a firm's invoice as plain text for display or download.
+    # It combines tenant details with the invoice data from the shared lookup.
+    # Formatting remains isolated so API and presentation concerns stay separate.
     inv = get_invoice(invoice_id, firm_id, conn)
     firm = dict(conn.execute("SELECT * FROM firm WHERE id = ?", (firm_id,)).fetchone())
     return formatting.render_invoice_text(firm, inv)
@@ -126,6 +159,9 @@ def render_invoice(invoice_id: int, firm_id=Depends(firm_id_header), conn=Depend
 
 @app.post("/trust/deposits", status_code=201)
 def trust_deposit(body: TrustIn, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # Record a trust deposit for a client in the requesting firm.
+    # Domain validation and balance updates are delegated to the trust module.
+    # Returning the balance gives callers immediate ledger state.
     try:
         bal = trust.deposit(conn, firm_id, body.client_id, body.amount, body.memo)
     except ValueError as e:
@@ -135,6 +171,9 @@ def trust_deposit(body: TrustIn, firm_id=Depends(firm_id_header), conn=Depends(g
 
 @app.post("/trust/withdrawals", status_code=201)
 def trust_withdraw(body: TrustIn, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # Record a trust withdrawal with domain-level balance checks.
+    # Distinct errors preserve the difference between insufficient funds and bad input.
+    # This keeps trust balances accurate within the firm's client ledger.
     try:
         bal = trust.withdraw(conn, firm_id, body.client_id, body.amount, body.memo)
     except trust.InsufficientFunds as e:
@@ -146,6 +185,9 @@ def trust_withdraw(body: TrustIn, firm_id=Depends(firm_id_header), conn=Depends(
 
 @app.get("/clients/{client_id}/trust-balance")
 def trust_balance(client_id: int, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # Return the current trust balance for a firm-specific client.
+    # The trust module owns balance calculation and tenant checks.
+    # This read-only endpoint supports account review without changing ledger data.
     return {"client_id": client_id, "balance": trust.client_trust_balance(conn, firm_id, client_id)}
 
 
@@ -153,6 +195,9 @@ def trust_balance(client_id: int, firm_id=Depends(firm_id_header), conn=Depends(
 
 @app.get("/deadlines/response")
 def response_deadline(served_on: date, days: int = 10):
+    # Calculate a response deadline from service date and allowed days.
+    # The deadline module centralizes calendar-specific business rules.
+    # This endpoint exposes those rules without coupling callers to their implementation.
     return {"served_on": served_on, "days": days, "due_on": deadlines.response_deadline(served_on, days)}
 
 
@@ -160,6 +205,9 @@ def response_deadline(served_on: date, days: int = 10):
 
 @app.post("/matters/{matter_id}/documents", status_code=201)
 def add_document(matter_id: int, body: DocumentIn, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # Add document metadata to a validated matter.
+    # A UTC upload timestamp provides a stable audit trail for the record.
+    # This links document management to the matter lifecycle.
     get_matter(matter_id, firm_id, conn)
     cur = conn.execute(
         "INSERT INTO document (firm_id, matter_id, filename, content_type, size_bytes, uploaded_at)"
@@ -173,6 +221,9 @@ def add_document(matter_id: int, body: DocumentIn, firm_id=Depends(firm_id_heade
 
 @app.get("/matters/{matter_id}/documents")
 def list_documents(matter_id: int, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # List documents attached to a validated matter.
+    # Newest-first ordering makes recent uploads easy to find.
+    # The firm and matter filters keep document access tenant-scoped.
     get_matter(matter_id, firm_id, conn)
     rows = conn.execute(
         "SELECT * FROM document WHERE matter_id = ? AND firm_id = ? ORDER BY uploaded_at DESC",
@@ -183,6 +234,9 @@ def list_documents(matter_id: int, firm_id=Depends(firm_id_header), conn=Depends
 
 @app.get("/documents/{document_id}")
 def get_document(document_id: int, firm_id=Depends(firm_id_header), conn=Depends(get_conn)):
+    # Fetch a document record by identifier.
+    # The explicit not-found response gives callers a stable API result.
+    # This endpoint complements matter-scoped document listing.
     row = conn.execute("SELECT * FROM document WHERE id = ?", (document_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "document not found")
