@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import PlainTextResponse
@@ -31,7 +32,7 @@ class MatterIn(BaseModel):
 class TimeEntryIn(BaseModel):
     user_id: int
     worked_on: date
-    hours: float
+    hours: Decimal
     description: str = ""
 
 

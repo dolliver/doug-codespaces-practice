@@ -1,6 +1,8 @@
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 
-TAX_RATE = 0.0825  # sales tax on legal services
+TAX_RATE = Decimal("0.0825")  # sales tax on legal services
+CENT = Decimal("0.01")
 
 
 def add_time_entry(conn, firm_id, matter_id, user_id, worked_on, hours, description=""):
@@ -12,7 +14,7 @@ def add_time_entry(conn, firm_id, matter_id, user_id, worked_on, hours, descript
     cur = conn.execute(
         "INSERT INTO time_entry (firm_id, matter_id, user_id, worked_on, hours, rate, description)"
         " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (firm_id, matter_id, user_id, worked_on, hours, user["hourly_rate"], description),
+        (firm_id, matter_id, user_id, worked_on, str(hours), user["hourly_rate"], description),
     )
     conn.commit()
     return cur.lastrowid
@@ -32,17 +34,26 @@ def create_invoice(conn, firm_id, matter_id, issued_on=None):
     if not entries:
         raise ValueError("nothing to bill")
 
-    subtotal = 0.0
+    subtotal = Decimal("0")
     for e in entries:
-        subtotal += e["hours"] * e["rate"]
-    tax = subtotal * TAX_RATE
-    total = subtotal + tax
+        subtotal += Decimal(str(e["hours"])) * Decimal(str(e["rate"]))
+    subtotal = subtotal.quantize(CENT, rounding=ROUND_HALF_UP)
+    tax = (subtotal * TAX_RATE).quantize(CENT, rounding=ROUND_HALF_UP)
+    total = (subtotal + tax).quantize(CENT, rounding=ROUND_HALF_UP)
 
     issued_on = issued_on or date.today().isoformat()
     cur = conn.execute(
         "INSERT INTO invoice (firm_id, matter_id, number, issued_on, subtotal, tax, total)"
         " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (firm_id, matter_id, next_invoice_number(conn, firm_id), issued_on, subtotal, tax, total),
+        (
+            firm_id,
+            matter_id,
+            next_invoice_number(conn, firm_id),
+            issued_on,
+            float(subtotal),
+            float(tax),
+            float(total),
+        ),
     )
     invoice_id = cur.lastrowid
     conn.executemany(
