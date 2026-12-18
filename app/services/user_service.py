@@ -39,17 +39,18 @@ def create_user(session: Session, current: CurrentUser, data) -> User:
     return user
 
 
-# Fields only an owner may change, on any user including themselves (issue #16).
-OWNER_ONLY_FIELDS = frozenset({"role", "default_rate", "active"})
+# The only fields a non-owner may change, and only on their own record (issue #16). An allow list, so
+# a field added to UserUpdate later is owner-only until someone deliberately adds it here.
+SELF_EDITABLE_FIELDS = frozenset({"name"})
 
 
 # Partially updates a user with the fields sent, rejecting a negative default_rate, and audits the
-# changed field names. Owners may change anything; any other user may only edit their own name, so
-# changing role, default_rate or active status, or touching a colleague's record, needs the OWNER role.
+# changed field names. Owners may change anything; any other user may only edit the fields in
+# SELF_EDITABLE_FIELDS on their own record. Anything else, or a colleague's record, needs the OWNER role.
 def update_user(session: Session, current: CurrentUser, user_id: int, data) -> User:
     user = get_user(session, current, user_id)
     changes = data.model_dump(exclude_unset=True)
-    if user.id != current.id or OWNER_ONLY_FIELDS & changes.keys():
+    if user.id != current.id or not changes.keys() <= SELF_EDITABLE_FIELDS:
         require_role(current, Role.OWNER)
     if "default_rate" in changes and changes["default_rate"] < 0:
         raise ValidationFailed("rate must not be negative")

@@ -1,6 +1,9 @@
 import pytest
 
-from tests.conftest import AOIFE_OWNER_IE, DANA_OWNER, IE_FIRM, PRIYA_STAFF, SAM_LAWYER, US_FIRM, headers
+from app.core.errors import Forbidden
+from app.schemas.firms import UserUpdate
+from app.services.user_service import update_user
+from tests.conftest import AOIFE_OWNER_IE, DANA_OWNER, IE_FIRM, PRIYA_STAFF, SAM_LAWYER, US_FIRM, as_user, headers
 
 
 # Reads the firm's users back as the owner, keyed by id, to see what was actually stored.
@@ -55,3 +58,16 @@ def test_staff_can_edit_own_name(client):
     stored = _users_as_owner(client)[PRIYA_STAFF]
     assert stored["name"] == "Priya S"
     assert stored["role"] == "staff"
+
+
+# A field added to UserUpdate later, standing in for e.g. email or permissions.
+class _FutureUserUpdate(UserUpdate):
+    email: str | None = None
+
+
+# Guard: the self-edit rule is an allow list, so a field it doesn't name is owner-only by default.
+# Staff sending an unknown field on their own record is refused before anything is written.
+def test_unknown_field_is_not_self_editable(session):
+    staff = as_user(session, PRIYA_STAFF)
+    with pytest.raises(Forbidden):
+        update_user(session, staff, PRIYA_STAFF, _FutureUserUpdate(email="priya@evil.example"))
