@@ -1,4 +1,7 @@
-from tests.conftest import PRIYA_STAFF, SAM_LAWYER, US_FIRM, headers
+from datetime import date
+
+from app.models import Invoice
+from tests.conftest import AOIFE_OWNER_IE, IE_FIRM, MURPHY_MATTER_IE, PRIYA_STAFF, SAM_LAWYER, US_FIRM, headers
 
 H = headers(US_FIRM)
 
@@ -87,6 +90,28 @@ def test_render_us_invoice(client):
     assert "Harper & Cole LLP" in text
     assert "DRAFT" in text
     assert "$431.00" in text
+
+
+def test_render_ie_invoice_uses_day_first_dates(client, session):
+    ie = headers(IE_FIRM, AOIFE_OWNER_IE)
+    body = {"user_id": AOIFE_OWNER_IE, "worked_on": "2026-03-02", "hours": 2}
+    assert client.post(f"/matters/{MURPHY_MATTER_IE}/time-entries", json=body, headers=ie).status_code == 201
+    inv = client.post(f"/matters/{MURPHY_MATTER_IE}/invoices", headers=ie).json()
+    assert client.post(f"/invoices/{inv['id']}/issue", headers=ie).status_code == 200
+    # Pin the dates so day and month differ: 4 March and 3 April 2026.
+    invoice = session.get(Invoice, inv["id"])
+    invoice.issued_on, invoice.due_on = date(2026, 3, 4), date(2026, 4, 3)
+    session.commit()
+
+    text = client.get(f"/invoices/{inv['id']}/render", headers=ie).text
+    assert "Byrne Solicitors" in text
+    assert "Date: 04/03/2026" in text
+    assert "Due: 03/04/2026" in text
+    # Known limit: invoices are still created in the app-wide default currency (USD), so the
+    # Irish firm still sees "$". When the currency source is fixed, change this on purpose.
+    assert inv["currency"] == "USD"
+    assert "$" in text
+    assert "\u20ac" not in text
 
 
 def test_hours_stored_in_billing_units(client):

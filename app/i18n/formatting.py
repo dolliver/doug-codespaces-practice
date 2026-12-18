@@ -21,7 +21,9 @@ _CURRENCY_SYMBOLS = {"USD": "$", "EUR": "€"}
 
 
 def _rule(table: dict, locale: str | None):
-    return table.get(locale or "en_US", table["en_US"])
+    # Accept "en-IE", "en_ie" or " EN_IE ": a mistyped firm locale must not silently give US dates.
+    lang, _, region = (locale or "").strip().replace("-", "_").partition("_")
+    return table.get(f"{lang.lower()}_{region.upper()}", table["en_US"])
 
 
 def format_date(d: date, locale: str = "en_US") -> str:
@@ -33,9 +35,10 @@ def format_money(amount: float, currency: str = "USD", locale: str = "en_US") ->
     # The symbol comes from the currency; separators and symbol position from the locale.
     thousands, decimal, symbol_after = _rule(_NUMBER_STYLES, locale)
     number = f"{amount:,.2f}".replace(",", "\0").replace(".", decimal).replace("\0", thousands)
-    symbol = _CURRENCY_SYMBOLS.get(currency or "USD")
+    code = (currency or "USD").upper()
+    symbol = _CURRENCY_SYMBOLS.get(code)
     if symbol is None:
-        return f"{currency} {number}"
+        return f"{code} {number}"
     return f"{number} {symbol}" if symbol_after else f"{symbol}{number}"
 
 
