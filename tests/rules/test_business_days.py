@@ -69,3 +69,25 @@ def test_add_business_days_served_on_weekend_counts_from_next_day():
 def test_add_business_days_unknown_jurisdiction():
     with pytest.raises(ValueError):
         add_business_days(date(2026, 3, 2), 1, "XX")
+
+
+def test_add_business_days_served_on_saturday_ten_court_days():
+    # Served Sat 7 Mar 2026, 10 court days (US-FED, no holiday in the period). The service day never counts.
+    # Sun 8 closed; Mon 9 = 1, Tue 10 = 2, Wed 11 = 3, Thu 12 = 4, Fri 13 = 5, (Sat 14, Sun 15),
+    # Mon 16 = 6, Tue 17 = 7, Wed 18 = 8, Thu 19 = 9, Fri 20 = 10.
+    assert add_business_days(date(2026, 3, 7), 10, "US-FED") == date(2026, 3, 20)
+
+
+def test_add_business_days_served_on_holiday():
+    # Served Fri 25 Dec 2026 (Christmas, a US-FED court holiday), 5 court days.
+    # (Sat 26, Sun 27), Mon 28 = 1, Tue 29 = 2, Wed 30 = 3, Thu 31 = 4, (Fri 1 Jan holiday),
+    # (Sat 2, Sun 3), Mon 4 Jan = 5.
+    assert add_business_days(date(2026, 12, 25), 5, "US-FED") == date(2027, 1, 4)
+    # 1 court day: the first open court day after the holiday is Mon 28 Dec.
+    assert add_business_days(date(2026, 12, 25), 1, "US-FED") == date(2026, 12, 28)
+
+
+def test_add_business_days_count_crosses_holiday():
+    # Served Mon 23 Nov 2026, 5 court days (US-FED). Tue 24 = 1, Wed 25 = 2, (Thu 26 Thanksgiving),
+    # Fri 27 = 3, (Sat 28, Sun 29), Mon 30 = 4, Tue 1 Dec = 5.
+    assert add_business_days(date(2026, 11, 23), 5, "US-FED") == date(2026, 12, 1)

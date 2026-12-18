@@ -39,3 +39,10 @@ def test_response_deadline_skips_christmas_and_new_year(client):
     r = client.get("/deadlines/response?served_on=2026-12-18&days=10&jurisdiction=US-FED", headers=H)
     assert r.status_code == 200, r.text
     assert r.json()["due_on"] == "2027-01-05"
+
+
+def test_response_deadline_unknown_jurisdiction_is_rejected(client):
+    # The calculator must refuse a jurisdiction it has no court calendar for, not return a date.
+    r = client.get("/deadlines/response?served_on=2026-12-18&days=10&jurisdiction=XX", headers=H)
+    assert r.status_code == 400, r.text
+    assert "XX" in r.json()["error"]["message"]
