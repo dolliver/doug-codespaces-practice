@@ -92,16 +92,15 @@ def list_matters(
 
 
 # Case-insensitive substring search over matter title and client name for the global search box,
-# newest matters first and capped at `limit`. It filters by firm through the repository query
-# only; the per-user visibility filter used by list_matters is not applied here.
+# newest matters first and capped at `limit`. Applies visible_matters_filter, like list_matters, so
+# ethical walls (BLOCK entries) and restricted matters are hidden from users who cannot open them.
 def search_matters(session: Session, current: CurrentUser, q: str, limit: int = 20) -> list[dict]:
     """Quick search by matter title or client name (used by the global search box)."""
     from app.models import Client
 
     pattern = f"%{q.strip()}%"
     stmt = (
-        MatterRepository(session, current.firm_id)
-        .query()
+        visible_matters_filter(select(Matter), current)
         .join(Client, Client.id == Matter.client_id)
         .where((Matter.title.ilike(pattern)) | (Client.name.ilike(pattern)))
         .order_by(Matter.opened_on.desc(), Matter.id.desc())

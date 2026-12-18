@@ -1,10 +1,12 @@
 from datetime import date, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
 from app.core.errors import NotFound, ValidationFailed
-from app.models import CalendarEvent, Deadline
+from app.core.permissions import visible_matters_filter
+from app.models import CalendarEvent, Deadline, Matter
 from app.repositories.calendar import DeadlineRepository
 from app.repositories.firms import get_firm
 from app.rules.deadline_rules import compute_due_date, get_rule, rules_for_event
@@ -86,11 +88,15 @@ def recalculate(session: Session, deadline: Deadline, trigger_date: date | None 
     return changed
 
 
-# Lists the firm's open deadlines due from today through `days` days ahead (default 14).
-# Uses date.today() of the server and the firm-wide repository query; no per-matter access check here.
+# Lists the firm's open deadlines due from today through `days` days ahead (default 14), limited
+# to matters the user may see (visible_matters_filter), so ethical walls also hide their deadlines.
+# Uses date.today() of the server.
 def upcoming(session: Session, current: CurrentUser, days: int = 14) -> list[Deadline]:
     today = date.today()
-    return DeadlineRepository(session, current.firm_id).open_between(today, today + timedelta(days=days))
+    visible_ids = visible_matters_filter(select(Matter.id), current)
+    return DeadlineRepository(session, current.firm_id).open_between(
+        today, today + timedelta(days=days), matter_ids=visible_ids
+    )
 
 
 # Marks a deadline as done. Loads it firm-scoped, then calls get_matter purely for the access check
