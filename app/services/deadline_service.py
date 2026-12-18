@@ -78,14 +78,15 @@ def recalculate_for_event(session: Session, current: CurrentUser, event: Calenda
     """Move the open deadlines derived from an event to its current date.
 
     Completed deadlines are history and stay as they are. The caller commits.
-    Returns the deadlines whose due date changed.
+    Returns the deadlines whose trigger date or due date changed.
     """
     changed = []
     for deadline in DeadlineRepository(session, current.firm_id).for_event(event.id):
         if deadline.status != "open":
             continue
-        old_due = deadline.due_on
-        if recalculate(session, deadline, event.starts_on):
+        old_due, old_trigger = deadline.due_on, deadline.trigger_date
+        recalculate(session, deadline, event.starts_on)
+        if deadline.due_on != old_due or deadline.trigger_date != old_trigger:
             audit_service.record(
                 session,
                 current,
@@ -93,6 +94,8 @@ def recalculate_for_event(session: Session, current: CurrentUser, event: Calenda
                 "deadline",
                 deadline.id,
                 event_id=event.id,
+                old_trigger_date=old_trigger.isoformat(),
+                new_trigger_date=deadline.trigger_date.isoformat(),
                 old_due_on=old_due.isoformat(),
                 new_due_on=deadline.due_on.isoformat(),
             )
