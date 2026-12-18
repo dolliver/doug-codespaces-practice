@@ -25,3 +25,9 @@ class DeadlineRepository(FirmRepository[Deadline]):
     # Lets callers find the deadlines derived from an event, e.g. when the event changes.
     def for_event(self, event_id: int) -> list[Deadline]:
         return list(self.session.scalars(self.query().where(Deadline.event_id == event_id)))
+
+    # All of this firm's deadlines on one matter, open and done, soonest first (id breaks ties).
+    # Backs the per-matter deadline list; the caller checks matter access before calling this.
+    def for_matter(self, matter_id: int) -> list[Deadline]:
+        stmt = self.query().where(Deadline.matter_id == matter_id).order_by(Deadline.due_on, Deadline.id)
+        return list(self.session.scalars(stmt))

@@ -86,6 +86,13 @@ def recalculate(session: Session, deadline: Deadline, trigger_date: date | None 
     return changed
 
 
+# Lists every deadline of one matter (open and done), soonest first. get_matter runs first so another
+# firm's matter or an ethical wall gives 404 before any deadline is read, as in calendar_service.list_events.
+def list_for_matter(session: Session, current: CurrentUser, matter_id: int) -> list[Deadline]:
+    matter = get_matter(session, current, matter_id)
+    return DeadlineRepository(session, current.firm_id).for_matter(matter.id)
+
+
 # Lists the firm's open deadlines due from today through `days` days ahead (default 14).
 # Uses date.today() of the server and the firm-wide repository query; no per-matter access check here.
 def upcoming(session: Session, current: CurrentUser, days: int = 14) -> list[Deadline]:

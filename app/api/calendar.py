@@ -52,6 +52,14 @@ def create_deadline(matter_id: int, body: DeadlineIn, current: CurrentUser = Dep
     return deadline_service.create_deadline(session, current, matter_id, body)
 
 
+# Lists all deadlines of one matter, open and done, soonest first.
+# Same access rules as opening the matter; the work is done by deadline_service.list_for_matter.
+@router.get("/matters/{matter_id}/deadlines", response_model=list[DeadlineOut])
+def list_matter_deadlines(matter_id: int, current: CurrentUser = Depends(get_current_user),
+                          session: Session = Depends(get_session)):
+    return deadline_service.list_for_matter(session, current, matter_id)
+
+
 # Lists deadlines coming up within the next `days` days (default 14).
 # Backs a 'what is due soon' view; the query is implemented in deadline_service.upcoming.
 @router.get("/deadlines/upcoming", response_model=list[DeadlineOut])
