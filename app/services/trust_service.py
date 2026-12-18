@@ -51,12 +51,14 @@ def withdraw(session: Session, current: CurrentUser, client_id: int, amount: flo
     repo = TrustRepository(session, current.firm_id)
     if repo.firm_balance() < amount:
         raise InsufficientFunds("not enough money in trust")
-    repo.add(
+    tx = repo.add(
         TrustTransaction(
             client_id=client_id, matter_id=matter_id, kind=TrustKind.WITHDRAWAL, amount=amount, memo=memo,
             created_by_id=current.id,
         )
     )
+    audit_service.record(session, current, "trust.withdrawal", "trust_transaction", tx.id, client_id=client_id,
+                         amount=amount)
     session.commit()
     return repo.client_balance(client_id)
 
