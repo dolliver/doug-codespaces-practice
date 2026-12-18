@@ -18,7 +18,7 @@ class DocumentRepository(FirmRepository[Document]):
         return list(self.session.scalars(stmt))
 
     def get_with_versions(self, document_id: int) -> Document | None:
-        stmt = select(Document).where(Document.id == document_id).options(selectinload(Document.versions))
+        stmt = self.query().where(Document.id == document_id).options(selectinload(Document.versions))
         return self.session.scalar(stmt)
 
     def next_version_number(self, document_id: int) -> int:
