@@ -46,3 +46,22 @@ def test_payment_method_validated(session, owner):
             session, owner, inv.id,
             SimpleNamespace(amount=1, method="bitcoin", currency=None, received_on=None, reference=None),
         )
+
+
+def test_totals_are_rounded_to_cents(session, owner):
+    # Issue 01: 1.4 h at 215.50 -> subtotal 301.70, tax 24.89025 must become 24.89.
+    m = make_matter(session, US_FIRM, 1)
+    make_time(session, m, DANA_OWNER, hours=1.1, rate=215.50)
+    make_time(session, m, DANA_OWNER, hours=0.3, rate=215.50)
+    session.commit()
+    inv = invoice_service.create_draft(session, owner, m.id)
+    assert (inv.subtotal, inv.tax, inv.total) == (301.70, 24.89, 326.59)
+
+
+def test_tax_rounds_half_up(session, owner):
+    # 10.00 at 8.25% = 0.825 exactly in decimal; half-up gives 0.83 (float/banker's would give 0.82).
+    m = make_matter(session, US_FIRM, 1)
+    make_expense(session, m, amount=10)
+    session.commit()
+    inv = invoice_service.create_draft(session, owner, m.id)
+    assert (inv.tax, inv.total) == (0.83, 10.83)

@@ -1,6 +1,7 @@
 """Invoice lifecycle: draft -> issued -> (partially) paid, or void."""
 
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.orm import Session
 
@@ -84,13 +85,19 @@ def _line_for_expense(invoice: Invoice, expense: Expense) -> InvoiceLine:
     )
 
 
+def _cents(value: Decimal) -> Decimal:
+    """Round a money amount to whole cents, half up (what accounting systems expect)."""
+    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 def _recalculate_totals(invoice: Invoice) -> None:
-    subtotal = 0.0
-    for line in invoice.lines:
-        subtotal += line.amount
-    invoice.subtotal = subtotal
-    invoice.tax = subtotal * settings.sales_tax_rate
-    invoice.total = invoice.subtotal + invoice.tax
+    # Compute in Decimal (via str() to avoid float artefacts) and round each money
+    # figure to cents, so subtotal + tax == total exactly. Columns stay Float for now.
+    subtotal = _cents(sum((Decimal(str(line.amount)) for line in invoice.lines), Decimal("0")))
+    tax = _cents(subtotal * Decimal(str(settings.sales_tax_rate)))
+    invoice.subtotal = float(subtotal)
+    invoice.tax = float(tax)
+    invoice.total = float(subtotal + tax)
 
 
 def issue(session: Session, current: CurrentUser, invoice_id: int) -> Invoice:
