@@ -1,3 +1,5 @@
+from decimal import ROUND_CEILING, Decimal
+
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
@@ -22,15 +24,19 @@ def resolve_rate(session: Session, firm_id: int, matter_id: int, user_id: int) -
     return user.default_rate
 
 
-BILLING_INCREMENT_HOURS = 0.1  # firms bill in 6-minute units
+BILLING_INCREMENT_HOURS = Decimal("0.1")  # firms bill in 6-minute units
 
 
 def normalise_hours(hours: float) -> float:
-    """Validate a duration and convert it to billing units."""
+    """Validate a duration and round it UP to whole billing units.
+
+    Engagement letters bill in 6-minute units, rounded up, minimum one unit,
+    so any positive duration bills at least 0.1 h (issue 13). Decimal(str())
+    avoids float error such as 0.15 / 0.1 == 1.4999...
+    """
     if hours <= 0 or hours > MAX_HOURS_PER_ENTRY:
         raise ValidationFailed(f"hours must be between 0 and {MAX_HOURS_PER_ENTRY}")
-    units = round(hours / BILLING_INCREMENT_HOURS)
-    return round(units * BILLING_INCREMENT_HOURS, 4)
+    return float(Decimal(str(hours)).quantize(BILLING_INCREMENT_HOURS, rounding=ROUND_CEILING))
 
 
 def log_time(session: Session, current: CurrentUser, matter_id: int, data) -> TimeEntry:
