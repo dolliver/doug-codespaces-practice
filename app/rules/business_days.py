@@ -21,7 +21,8 @@ def next_business_day(d: date, jurisdiction: str = "US-FED") -> date:
 
 
 # Walks forward from `start`, counting only business days (weekday and non-holiday) until `days` are counted.
-# The trigger date itself is never counted, and the date returned is always a business day.
+# The trigger date itself is never counted, and for days >= 1 the date returned is always a business day
+# (for days <= 0 `start` is returned unchanged, even on a weekend or holiday).
 # Mirror image of subtract_business_days() below.
 def add_business_days(start: date, days: int, jurisdiction: str = "US-FED") -> date:
     """The date `days` court days after `start` (the trigger date)."""

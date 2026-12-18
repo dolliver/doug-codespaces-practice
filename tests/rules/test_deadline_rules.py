@@ -22,6 +22,12 @@ def test_court_rule_after_trigger_skips_holidays(jurisdiction, expected):
     assert compute_due_date(get_rule("RESPONSE"), date(2026, 12, 18), jurisdiction) == expected
 
 
+# Computes the Spanish ES-CONTESTACION rule (20 court days after) from Fri 4 Dec 2026 (issue #3).
+# Skips 8 Dec, 25 Dec, 1 Jan and 6 Jan as well as weekends, so the stored date is Thu 7 Jan 2027.
+def test_es_contestacion_counts_court_days_after_trigger():
+    assert compute_due_date(get_rule("ES-CONTESTACION"), date(2026, 12, 4), "ES") == date(2027, 1, 7)
+
+
 # Expects a ValueError when the ANSWER rule is applied in IE.
 # Rules are tied to jurisdictions; a US rule must not be used for an Irish matter.
 def test_rule_not_valid_in_jurisdiction():

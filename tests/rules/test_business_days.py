@@ -58,6 +58,8 @@ def test_subtract_business_days_skips_holiday():
         pytest.param(date(2026, 12, 24), 1, "US-FED", date(2026, 12, 28), id="T4-next-day-holiday"),
         # IE also closes on 28 Dec (St Stephen's Day observed), so 10 court days end on 6 Jan
         pytest.param(date(2026, 12, 18), 10, "IE", date(2027, 1, 6), id="T5-ie-calendar"),
+        # ES: 6 Dec is a Sunday, 8 Dec a holiday: Mon 7 (1), Wed 9 .. Fri 11 (4), 14-18 (9), Mon 21 (10)
+        pytest.param(date(2026, 12, 4), 10, "ES", date(2026, 12, 21), id="T6-es-calendar"),
     ],
 )
 def test_add_business_days_counts_court_days_after_trigger(start, days, jurisdiction, expected):
