@@ -126,3 +126,35 @@ def test_list_matters_values_match_per_row_lookup(client, session):
         assert item["client_name"] == m.client.name
         assert item["responsible_lawyer"] == (m.responsible_lawyer.name if m.responsible_lawyer else None)
         assert item["unbilled_hours"] == repo.unbilled_hours(m.id)
+
+
+def test_list_matters_unbilled_hours_default_to_zero(client, session):
+    # Review R-44-2: matters with no unbilled time get no row from the grouped hours query
+    # and must still list with 0.0. The four cases are seeded twice so that a 4-row page holds
+    # one full set with or without the issue 04 offset bug (rows 4-7 today, rows 0-3 once fixed).
+    from app.models import Invoice
+    from tests.factories import make_client, make_time
+
+    c = make_client(session, US_FIRM)
+    for _ in range(2):
+        make_matter(session, US_FIRM, c.id, title="no entries")
+        non_billable = make_matter(session, US_FIRM, c.id, title="non-billable only")
+        make_time(session, non_billable, DANA_OWNER, hours=3.0, billable=False)
+        billed = make_matter(session, US_FIRM, c.id, title="billed only")
+        invoice = Invoice(firm_id=US_FIRM, matter_id=billed.id)
+        session.add(invoice)
+        session.flush()
+        make_time(session, billed, DANA_OWNER, hours=4.0, invoice_id=invoice.id)
+        unbilled = make_matter(session, US_FIRM, c.id, title="unbilled")
+        make_time(session, unbilled, DANA_OWNER, hours=1.5)
+    session.commit()
+    session.expire_all()
+
+    r = client.get(f"/matters?client_id={c.id}&page=1&page_size=4", headers=headers(US_FIRM))
+    assert r.status_code == 200
+    assert {i["title"]: i["unbilled_hours"] for i in r.json()["items"]} == {
+        "no entries": 0.0,
+        "non-billable only": 0.0,
+        "billed only": 0.0,
+        "unbilled": 1.5,
+    }

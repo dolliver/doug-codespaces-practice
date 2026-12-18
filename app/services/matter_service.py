@@ -107,6 +107,8 @@ def matter_summary(
 ) -> dict:
     """List-row view of a matter. Pass unbilled_hours when already computed for a page (avoids a query per row)."""
     if unbilled_hours is None:
+        if time_repo is None:
+            raise ValueError("matter_summary needs time_repo or unbilled_hours")
         unbilled_hours = time_repo.unbilled_hours(matter.id)
     return {
         "id": matter.id,
