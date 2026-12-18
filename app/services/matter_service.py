@@ -85,9 +85,9 @@ def search_matters(session: Session, current: CurrentUser, q: str, limit: int = 
     from app.models import Client
 
     pattern = f"%{q.strip()}%"
+    # Same visibility rules as list/get (firm, ethical walls, restricted matters).
     stmt = (
-        MatterRepository(session, current.firm_id)
-        .query()
+        visible_matters_filter(select(Matter), current)
         .join(Client, Client.id == Matter.client_id)
         .where((Matter.title.ilike(pattern)) | (Client.name.ilike(pattern)))
         .order_by(Matter.opened_on.desc(), Matter.id.desc())
