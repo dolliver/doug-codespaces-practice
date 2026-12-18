@@ -18,9 +18,10 @@ def deposit(body: TrustIn, current: CurrentUser = Depends(get_current_user),
             session: Session = Depends(get_session)):
     """POST /trust/deposits: record money received into trust for a client; returns the new client balance.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    trust_service.deposit (no role check in the service).
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to trust_service.deposit. No role check here or in the service, unlike withdrawals (suspected gap,
+    # no issue filed yet).
     balance = trust_service.deposit(session, current, body.client_id, body.amount, body.memo, body.matter_id)
     return {"client_balance": balance}
 
@@ -30,7 +31,8 @@ def withdraw(body: TrustIn, current: CurrentUser = Depends(get_current_user),
              session: Session = Depends(get_session)):
     """POST /trust/withdrawals: record money paid out of trust for a client; returns the new client balance.
 
-    Owner or lawyer (checked in trust_service.withdraw).
+    Owner or lawyer.
     """
+    # Role is checked in trust_service.withdraw.
     balance = trust_service.withdraw(session, current, body.client_id, body.amount, body.memo, body.matter_id)
     return {"client_balance": balance}

@@ -17,9 +17,9 @@ def list_clients(params: PageParams = Depends(page_params), current: CurrentUser
                  session: Session = Depends(get_session)):
     """GET /clients: paginated list of the caller firm's clients.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    client_service.list_clients.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to client_service.list_clients.
     return client_service.list_clients(session, current, params, ClientOut.model_validate)
 
 
@@ -28,9 +28,9 @@ def create_client(body: ClientIn, current: CurrentUser = Depends(get_current_use
                   session: Session = Depends(get_session)):
     """POST /clients: create a client in the caller's firm.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    client_service.create_client.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to client_service.create_client.
     return client_service.create_client(session, current, body)
 
 
@@ -39,9 +39,9 @@ def get_client(client_id: int, current: CurrentUser = Depends(get_current_user),
                session: Session = Depends(get_session)):
     """GET /clients/{client_id}: fetch one client of the caller's firm.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    client_service.get_client.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to client_service.get_client.
     return client_service.get_client(session, current, client_id)
 
 
@@ -50,9 +50,9 @@ def update_client(client_id: int, body: ClientUpdate, current: CurrentUser = Dep
                   session: Session = Depends(get_session)):
     """PATCH /clients/{client_id}: partially update a client.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    client_service.update_client.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to client_service.update_client.
     return client_service.update_client(session, current, client_id, body)
 
 
@@ -61,9 +61,9 @@ def trust_balance(client_id: int, current: CurrentUser = Depends(get_current_use
                   session: Session = Depends(get_session)):
     """GET /clients/{client_id}/trust-balance: money currently held in trust for the client.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    trust_service.client_balance.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to trust_service.client_balance.
     return {"client_id": client_id, "balance": trust_service.client_balance(session, current, client_id)}
 
 
@@ -72,7 +72,7 @@ def trust_ledger(client_id: int, current: CurrentUser = Depends(get_current_user
                  session: Session = Depends(get_session)):
     """GET /clients/{client_id}/trust-ledger: the client's trust transactions with running balance.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    trust_service.ledger; this is what reconciliations are checked against.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to trust_service.ledger; this is what reconciliations are checked against.
     return trust_service.ledger(session, current, client_id)

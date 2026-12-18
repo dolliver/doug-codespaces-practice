@@ -28,8 +28,9 @@ class DocumentRepository(FirmRepository[Document]):
     def get_with_versions(self, document_id: int) -> Document | None:
         """Return a document by id with its versions eager-loaded.
 
-        Note: NOT firm-scoped (uses select(Document), not query()) and does not hide soft-deleted documents,
-        so it can return another firm's document; callers must check firm_id themselves.
+        Note: see issue 02: the lookup is by id only (select(Document), not the firm-scoped query()), and its
+        only caller, document_service.get_document, does not check firm_id either, so another firm's document
+        is returned. It also does not hide soft-deleted documents.
         """
         stmt = select(Document).where(Document.id == document_id).options(selectinload(Document.versions))
         return self.session.scalar(stmt)

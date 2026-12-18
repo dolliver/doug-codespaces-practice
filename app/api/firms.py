@@ -17,7 +17,7 @@ router = APIRouter(tags=["firm"])
 def read_firm(current: CurrentUser = Depends(get_current_user), session: Session = Depends(get_session)):
     """GET /firm: settings of the caller's firm (country, locale, jurisdiction).
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted).
+    Any active user of the firm in X-Firm-Id.
     """
     return get_firm(session, current.firm_id)
 
@@ -27,8 +27,9 @@ def update_firm(body: FirmUpdate, current: CurrentUser = Depends(get_current_use
                 session: Session = Depends(get_session)):
     """PATCH /firm: change firm settings such as locale or jurisdiction.
 
-    Owner only. Writes a firm.updated audit event listing the changed fields, then commits.
+    Owner only. Records a firm.updated audit event listing the changed fields.
     """
+    # The route applies the changes and commits itself (no service call).
     require_role(current, Role.OWNER)
     firm = get_firm(session, current.firm_id)
     changes = body.model_dump(exclude_unset=True)
@@ -43,9 +44,9 @@ def update_firm(body: FirmUpdate, current: CurrentUser = Depends(get_current_use
 def list_users(current: CurrentUser = Depends(get_current_user), session: Session = Depends(get_session)):
     """GET /users: list the users of the caller's firm.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    user_service.list_users.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to user_service.list_users.
     return user_service.list_users(session, current)
 
 
@@ -54,8 +55,9 @@ def create_user(body: UserIn, current: CurrentUser = Depends(get_current_user),
                 session: Session = Depends(get_session)):
     """POST /users: add a user to the caller's firm.
 
-    Owner only (checked in user_service.create_user).
+    Owner only.
     """
+    # Role is checked in user_service.create_user.
     return user_service.create_user(session, current, body)
 
 
@@ -64,7 +66,7 @@ def update_user(user_id: int, body: UserUpdate, current: CurrentUser = Depends(g
                 session: Session = Depends(get_session)):
     """PATCH /users/{user_id}: update a user (name, role, rate, active).
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Role rules are
-    enforced in user_service.update_user.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Role rules are enforced in user_service.update_user.
     return user_service.update_user(session, current, user_id, body)

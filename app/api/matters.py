@@ -36,9 +36,9 @@ def list_matters(
 ):
     """GET /matters: paginated matter summaries visible to the caller, filterable by status and client.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    matter_service.list_matters.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to matter_service.list_matters.
     return matter_service.list_matters(session, current, params, status=status, client_id=client_id)
 
 
@@ -47,9 +47,9 @@ def search_matters(q: str = Query(..., min_length=2), current: CurrentUser = Dep
                    session: Session = Depends(get_session)):
     """GET /matters/search?q=: search matters by text (min 2 chars) for quick lookup.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    matter_service.search_matters.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to matter_service.search_matters.
     return matter_service.search_matters(session, current, q)
 
 
@@ -58,9 +58,9 @@ def create_matter(body: MatterIn, current: CurrentUser = Depends(get_current_use
                   session: Session = Depends(get_session)):
     """POST /matters: open a new matter for a client of the caller's firm.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    matter_service.create_matter.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to matter_service.create_matter.
     return matter_service.create_matter(session, current, body)
 
 
@@ -69,9 +69,9 @@ def get_matter(matter_id: int, current: CurrentUser = Depends(get_current_user),
                session: Session = Depends(get_session)):
     """GET /matters/{matter_id}: fetch one matter if the caller may access it.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    matter_service.get_matter (404 when not visible).
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to matter_service.get_matter (404 when not visible).
     return matter_service.get_matter(session, current, matter_id)
 
 
@@ -80,9 +80,9 @@ def update_matter(matter_id: int, body: MatterUpdate, current: CurrentUser = Dep
                   session: Session = Depends(get_session)):
     """PATCH /matters/{matter_id}: partially update a matter (status, title, lawyer).
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Delegates to
-    matter_service.update_matter.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Delegates to matter_service.update_matter.
     return matter_service.update_matter(session, current, matter_id, body)
 
 
@@ -91,9 +91,9 @@ def get_access(matter_id: int, current: CurrentUser = Depends(get_current_user),
                session: Session = Depends(get_session)):
     """GET /matters/{matter_id}/access: list per-user access entries (ethical walls) on a matter.
 
-    Any active user of the firm in X-Firm-Id (X-User-Id, or the firm's first owner if omitted). Checks matter
-    visibility via matter_service.get_matter, then reads MatterRepository.access_list.
+    Any active user of the firm in X-Firm-Id.
     """
+    # Checks matter visibility via matter_service.get_matter, then reads MatterRepository.access_list.
     matter = matter_service.get_matter(session, current, matter_id)
     return MatterRepository(session, current.firm_id).access_list(matter.id)
 
@@ -103,8 +103,9 @@ def set_access(matter_id: int, body: AccessIn, current: CurrentUser = Depends(ge
                session: Session = Depends(get_session)):
     """PUT /matters/{matter_id}/access: set or clear one user's access mode on a matter; returns 204.
 
-    Owner or lawyer (checked in matter_service.set_access).
+    Owner or lawyer.
     """
+    # Role is checked in matter_service.set_access.
     matter_service.set_access(session, current, matter_id, body.user_id, body.mode)
 
 
@@ -113,6 +114,7 @@ def set_rate(matter_id: int, body: RateIn, current: CurrentUser = Depends(get_cu
              session: Session = Depends(get_session)):
     """PUT /matters/{matter_id}/rates: set a user's hourly rate override for this matter.
 
-    Owner or lawyer (checked in matter_service.set_rate); used by time_service.resolve_rate.
+    Owner or lawyer.
     """
+    # Role is checked in matter_service.set_rate. The override is read by time_service.resolve_rate.
     return matter_service.set_rate(session, current, matter_id, body.user_id, body.rate)

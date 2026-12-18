@@ -28,8 +28,9 @@ def list_audit(params: PageParams = Depends(page_params), entity_type: str | Non
                current: CurrentUser = Depends(get_current_user), session: Session = Depends(get_session)):
     """GET /audit: page through the caller firm's audit events, newest first, optionally by entity_type.
 
-    Owner only (require_role). Reads via AuditRepository, which scopes rows to X-Firm-Id for tenant isolation.
+    Owner only.
     """
+    # Role enforced with require_role. Reads via AuditRepository, which scopes rows to X-Firm-Id for tenant isolation.
     require_role(current, Role.OWNER)
     stmt = AuditRepository(session, current.firm_id).query()
     if entity_type:
@@ -41,8 +42,9 @@ def list_audit(params: PageParams = Depends(page_params), entity_type: str | Non
 def export_audit(current: CurrentUser = Depends(get_current_user), session: Session = Depends(get_session)):
     """GET /audit/export.csv: full audit trail of the caller's firm as CSV, for regulators and compliance reviews.
 
-    Owner only. Unpaginated on purpose: a regulator export must be complete; firm-scoped via AuditRepository.
+    Owner only. Unpaginated on purpose: a regulator export must be complete.
     """
+    # Firm-scoped via AuditRepository.
     require_role(current, Role.OWNER)
     buf = io.StringIO()
     writer = csv.writer(buf)
@@ -71,9 +73,10 @@ def list_jobs(current: CurrentUser = Depends(get_current_user), session: Session
 def run_jobs(current: CurrentUser = Depends(get_current_user), session: Session = Depends(get_session)):
     """POST /jobs/run: dev helper that processes due jobs now instead of waiting for the worker.
 
-    Owner only, but it runs app.jobs.worker.run_pending for ALL firms, not just the caller's; returns
-    done/failed/retried counts.
+    Owner only. Returns done/failed/retried counts.
     """
+    # Known gap (no issue filed yet): the role check is per firm, but app.jobs.worker.run_pending processes the
+    # due jobs of ALL firms, not just the caller's.
     from app.jobs.worker import run_pending
 
     require_role(current, Role.OWNER)

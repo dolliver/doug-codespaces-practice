@@ -88,8 +88,10 @@ def send_invoice_reminder(session: Session, job: Job) -> None:
 def recalculate_deadlines(session: Session, job: Job) -> None:
     """Recompute open deadlines, e.g. after a holiday calendar update.
 
-    Scoped to the job's firm and optionally one calendar event (`payload.event_id`), e.g. after a hearing
-    moves. Delegates to deadline_service.recalculate; the worker commits.
+    Scoped to the job's firm and optionally one calendar event (`payload.event_id`), the case meant for a
+    hearing that moves. Delegates to deadline_service.recalculate; the worker commits.
+    Note: see issue 10: nothing in app/ enqueues this job today, so it never runs on its own and deadlines
+    are not recomputed when an event moves or a holiday calendar changes.
     """
     stmt = select(Deadline).where(Deadline.firm_id == job.firm_id, Deadline.status == "open")
     if "event_id" in job.payload:

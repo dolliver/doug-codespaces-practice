@@ -27,8 +27,11 @@ def add_business_days(start: date, days: int, jurisdiction: str = "US-FED") -> d
     """The date `days` court days after `start` (the trigger date).
 
     Intent: the trigger day is not counted and weekends and court holidays are skipped.
-    Note: see issue 03: the code counts `start` itself when it is a weekday and only skips weekends
-    (`jurisdiction` and holidays are ignored), so results can be a day early or land on a holiday.
+    Note: see issue 03: the count starts on `start` itself (it is counted when it is a weekday) and the day
+    after the last counted day is returned; only weekends are skipped while counting, and `jurisdiction` and
+    holidays are never consulted. The result can therefore be a Saturday (Fri + 1), a holiday (Fri 18 Dec
+    2026 + 10 gives 1 Jan 2027), earlier than the rule intends, or later when `start` is on a weekend
+    (Sat + 1 gives Tuesday).
     """
     current = start
     counted = 0

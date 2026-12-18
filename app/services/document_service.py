@@ -81,8 +81,9 @@ def add_version(session: Session, current: CurrentUser, document_id: int, data) 
 def get_document(session: Session, current: CurrentUser, document_id: int) -> Document:
     """Load a document with its versions, or raise NotFound.
 
-    Relies on DocumentRepository.get_with_versions for firm scoping and does not check matter access,
-    so restricted matters are not enforced here. Note: see issue 02.
+    Note: see issue 02: DocumentRepository.get_with_versions looks up by id with no firm filter and this
+    function does not check doc.firm_id either, so another firm's document can be read here and versioned
+    through add_version. Matter access is not checked either, so restricted matters are not enforced.
     """
     doc = DocumentRepository(session, current.firm_id).get_with_versions(document_id)
     if doc is None:
