@@ -98,6 +98,7 @@ def issue(session: Session, current: CurrentUser, invoice_id: int) -> Invoice:
     invoice = get_invoice(session, current, invoice_id)
     if invoice.status != InvoiceStatus.DRAFT:
         raise Conflict(f"cannot issue an invoice that is {invoice.status.value}")
+    _ensure_sources_not_billed_elsewhere(session, invoice)
 
     firm = get_firm(session, current.firm_id)
     repo = InvoiceRepository(session, current.firm_id)
@@ -119,6 +120,21 @@ def issue(session: Session, current: CurrentUser, invoice_id: int) -> Invoice:
     audit_service.record(session, current, "invoice.issued", "invoice", invoice.id, number=invoice.number)
     session.commit()
     return invoice
+
+
+def _ensure_sources_not_billed_elsewhere(session: Session, invoice: Invoice) -> None:
+    """The same time entry or expense must never be on two issued invoices (issue 09)."""
+    time_repo = TimeEntryRepository(session, invoice.firm_id)
+    expense_repo = ExpenseRepository(session, invoice.firm_id)
+    for line in invoice.lines:
+        source = (time_repo if line.kind == "time" else expense_repo).get(line.source_id)
+        if source is not None and source.invoice_id not in (None, invoice.id):
+            raise Conflict(
+                "cannot issue: this invoice includes work already billed on another invoice",
+                kind=line.kind,
+                source_id=line.source_id,
+                billed_on_invoice_id=source.invoice_id,
+            )
 
 
 def _mark_sources_billed(session: Session, invoice: Invoice) -> None:

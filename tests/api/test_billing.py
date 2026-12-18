@@ -91,3 +91,18 @@ def test_render_us_invoice(client):
 
 def test_hours_stored_in_billing_units(client):
     assert _log(client, 1.5)["hours"] == 1.5
+
+
+def test_double_generate_then_issue_both_bills_once(client):
+    # Issue 09: a double click creates two identical drafts; only one may be issued.
+    _log(client, 2.0)
+    first = client.post("/matters/1/invoices", headers=H).json()
+    second = client.post("/matters/1/invoices", headers=H).json()
+    assert client.post(f"/invoices/{first['id']}/issue", headers=H).status_code == 200
+
+    r = client.post(f"/invoices/{second['id']}/issue", headers=H)
+
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "conflict"
+    statuses = sorted(i["status"] for i in client.get("/matters/1/invoices", headers=H).json())
+    assert statuses == ["draft", "issued"]

@@ -46,3 +46,56 @@ def test_payment_method_validated(session, owner):
             session, owner, inv.id,
             SimpleNamespace(amount=1, method="bitcoin", currency=None, received_on=None, reference=None),
         )
+
+
+def test_same_work_cannot_be_issued_on_two_invoices(session, owner):
+    # Issue 09: "Generate invoice" clicked twice gives two drafts with the same lines.
+    m = make_matter(session, US_FIRM, 1)
+    entry = make_time(session, m, DANA_OWNER, hours=2, rate=100)
+    expense = make_expense(session, m, amount=10)
+    session.commit()
+    first = invoice_service.create_draft(session, owner, m.id)
+    second = invoice_service.create_draft(session, owner, m.id)
+    invoice_service.issue(session, owner, first.id)
+
+    with pytest.raises(Conflict) as exc:
+        invoice_service.issue(session, owner, second.id)
+
+    assert "already billed" in exc.value.message
+    session.expire_all()
+    assert second.status.value == "draft"
+    assert second.number is None
+    assert entry.invoice_id == first.id
+    assert expense.invoice_id == first.id
+    assert session.query(Job).filter_by(kind="invoice_reminder").count() == 1
+
+
+def test_duplicate_draft_can_be_issued_after_first_is_voided(session, owner):
+    m = make_matter(session, US_FIRM, 1)
+    entry = make_time(session, m, DANA_OWNER, hours=2, rate=100)
+    session.commit()
+    first = invoice_service.create_draft(session, owner, m.id)
+    second = invoice_service.create_draft(session, owner, m.id)
+    invoice_service.issue(session, owner, first.id)
+    invoice_service.void(session, owner, first.id, "duplicate")
+
+    invoice_service.issue(session, owner, second.id)
+
+    assert second.status.value == "issued"
+    assert entry.invoice_id == second.id
+
+
+def test_rejected_duplicate_draft_can_be_voided_without_releasing_work(session, owner):
+    m = make_matter(session, US_FIRM, 1)
+    entry = make_time(session, m, DANA_OWNER, hours=2, rate=100)
+    session.commit()
+    first = invoice_service.create_draft(session, owner, m.id)
+    second = invoice_service.create_draft(session, owner, m.id)
+    invoice_service.issue(session, owner, first.id)
+    with pytest.raises(Conflict):
+        invoice_service.issue(session, owner, second.id)
+
+    invoice_service.void(session, owner, second.id, "duplicate draft")
+
+    assert second.status.value == "void"
+    assert entry.invoice_id == first.id
