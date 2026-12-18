@@ -1,7 +1,8 @@
+import ast
 import csv
 import io
 
-from tests.conftest import ACME, SAM_LAWYER, US_FIRM, headers
+from tests.conftest import ACME, PRIYA_STAFF, SAM_LAWYER, US_FIRM, headers
 
 H = headers(US_FIRM)
 
@@ -33,11 +34,18 @@ def test_trust_withdrawal_is_audited_with_actor_and_amount(client):
     assert event["actor_id"] == str(SAM_LAWYER)
     assert event["entity_type"] == "trust_transaction"
     assert event["entity_id"] == str(tx_id)
-    assert f"'client_id': {ACME}" in event["details"]
-    assert "'amount': 120" in event["details"]
+    assert ast.literal_eval(event["details"]) == {"client_id": ACME, "amount": 120}
 
 
 def test_rejected_trust_withdrawal_is_not_audited(client):
     client.post("/trust/deposits", json={"client_id": ACME, "amount": 10}, headers=H)
     assert client.post("/trust/withdrawals", json={"client_id": ACME, "amount": 50}, headers=H).status_code == 409
     assert "trust.withdrawal" not in client.get("/audit/export.csv", headers=H).text
+
+
+def test_staff_trust_withdrawal_is_forbidden_and_not_audited(client):
+    client.post("/trust/deposits", json={"client_id": ACME, "amount": 500}, headers=H)
+    r = client.post("/trust/withdrawals", json={"client_id": ACME, "amount": 50}, headers=headers(US_FIRM, PRIYA_STAFF))
+    assert r.status_code == 403, r.text
+    assert "trust.withdrawal" not in client.get("/audit/export.csv", headers=H).text
+    assert [tx["kind"] for tx in client.get(f"/clients/{ACME}/trust-ledger", headers=H).json()] == ["deposit"]
