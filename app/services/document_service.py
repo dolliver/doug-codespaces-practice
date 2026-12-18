@@ -75,11 +75,16 @@ def add_version(session: Session, current: CurrentUser, document_id: int, data) 
 # Loads one of the caller's firm's documents with its versions or raises NotFound.
 # Like delete_document, a soft-deleted document is NotFound and get_matter enforces matter access
 # (restricted matters, ethical walls), so a document is only visible to users who can see its matter.
+# A caller who can't see the matter gets the same "document not found" as for a missing id, so the
+# answer doesn't reveal that the document exists.
 def get_document(session: Session, current: CurrentUser, document_id: int) -> Document:
     doc = DocumentRepository(session, current.firm_id).get_with_versions(document_id)
     if doc is None or doc.deleted_at is not None:
         raise NotFound("document not found")
-    get_matter(session, current, doc.matter_id)
+    try:
+        get_matter(session, current, doc.matter_id)
+    except NotFound as exc:
+        raise NotFound("document not found") from exc
     return doc
 
 

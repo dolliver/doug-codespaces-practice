@@ -34,12 +34,13 @@ DENIED = [
 ]
 
 
-# Reading the document: 404, and the file name must not appear in the answer.
+# Reading the document: 404 with the same message as a missing id, and the file name must not appear.
 @pytest.mark.parametrize(("hdrs", "setup"), DENIED)
 def test_denied_caller_cannot_read_document(client, hdrs: dict, setup: str | None):
     doc_id = _arrange(client, setup)
     resp = client.get(f"/documents/{doc_id}", headers=hdrs)
     assert resp.status_code == 404
+    assert resp.json()["error"]["message"] == "document not found"
     assert "acme-secret-settlement.pdf" not in resp.text
 
 
@@ -49,6 +50,7 @@ def test_denied_caller_cannot_add_version(client, session, hdrs: dict, setup: st
     doc_id = _arrange(client, setup)
     resp = client.post(f"/documents/{doc_id}/versions", json=NEW_VERSION, headers=hdrs)
     assert resp.status_code == 404
+    assert resp.json()["error"]["message"] == "document not found"
     doc = DocumentRepository(session, US_FIRM).get_with_versions(doc_id)
     assert [v.version for v in doc.versions] == [1]
 
@@ -66,7 +68,9 @@ def test_own_firm_still_reads_and_versions_document(client):
 
 # Guards existing behaviour: an id that does not exist is still 404.
 def test_unknown_document_is_404(client):
-    assert client.get("/documents/999", headers=headers(US_FIRM)).status_code == 404
+    resp = client.get("/documents/999", headers=headers(US_FIRM))
+    assert resp.status_code == 404
+    assert resp.json()["error"]["message"] == "document not found"
 
 
 # The version counter is firm-scoped too: another firm's repository does not count the document's versions.
