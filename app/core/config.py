@@ -9,11 +9,21 @@ from dataclasses import dataclass, field
 
 
 def _env(name: str, default: str) -> str:
+    """Read `LEDGERLY_<name>` from the environment, falling back to a local-dev default.
+
+    Evaluated once at import time (class attribute defaults), so changing the env later has no effect.
+    """
     return os.environ.get(f"LEDGERLY_{name}", default)
 
 
 @dataclass(frozen=True)
 class Settings:
+    """Process-wide, immutable configuration (DB, billing, paging, jobs, jurisdictions).
+
+    Single source of truth so business constants (tax rate, payment terms, reminder schedule,
+    supported jurisdictions) are not scattered across services.
+    """
+
     database_url: str = _env("DATABASE_URL", "sqlite:///./ledgerly.db")
     log_level: str = _env("LOG_LEVEL", "INFO")
     sql_echo: bool = _env("SQL_ECHO", "0") == "1"

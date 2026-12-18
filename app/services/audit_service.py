@@ -14,6 +14,11 @@ def record(
     entity_id: int,
     **details,
 ) -> AuditEvent:
+    """Add an AuditEvent for the caller's firm and user to the session; does not commit.
+
+    The audit trail is a compliance requirement: callers add the event in the same transaction as the change,
+    so the change and its event are committed (or rolled back) together.
+    """
     event = AuditEvent(
         firm_id=current.firm_id,
         actor_id=current.id,

@@ -1,3 +1,5 @@
+"""Matter models: the legal case, its ethical-wall access list and rate overrides."""
+
 import enum
 from datetime import date
 
@@ -11,17 +13,26 @@ from app.models.user import User
 
 
 class MatterStatus(str, enum.Enum):
+    """Lifecycle of a matter: open, pending, closed."""
+
     OPEN = "open"
     PENDING = "pending"
     CLOSED = "closed"
 
 
 class AccessMode(str, enum.Enum):
+    """Ethical-wall entry type: explicitly allow or block a user on a matter."""
+
     ALLOW = "allow"
     BLOCK = "block"
 
 
 class Matter(FirmScopedMixin, TimestampMixin, Base):
+    """A legal case/engagement for one client; the unit that time, documents and invoices hang off.
+
+    restricted=True turns on the ethical wall, so access is governed by MatterAccess entries.
+    """
+
     __tablename__ = "matter"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -39,6 +50,12 @@ class Matter(FirmScopedMixin, TimestampMixin, Base):
 
 
 class MatterAccess(FirmScopedMixin, Base):
+    """One allow/block entry for a user on a matter (ethical wall).
+
+    The unique constraint includes mode, so the DB alone allows both allow and block for the same user;
+    MatterRepository.set_access keeps it to one entry.
+    """
+
     __tablename__ = "matter_access"
     __table_args__ = (UniqueConstraint("matter_id", "user_id", "mode"),)
 

@@ -18,16 +18,23 @@ from app.services import audit_service
 
 
 class InsufficientFunds(Conflict):
+    """Conflict raised when a trust withdrawal or transfer would overdraw the balance."""
+
     code = "insufficient_funds"
 
 
 def _positive(amount: float) -> None:
+    """Raise ValidationFailed unless the amount is positive (ledger rows are unsigned; kind gives the sign)."""
     if amount <= 0:
         raise ValidationFailed("amount must be positive")
 
 
 def deposit(session: Session, current: CurrentUser, client_id: int, amount: float, memo: str = "",
             matter_id: int | None = None) -> float:
+    """Record a trust deposit for a client of the caller's firm and return the client's new balance; commits.
+
+    Any role may deposit. Writes `trust.deposit`. matter_id is not checked to belong to the client or firm.
+    """
     _positive(amount)
     if ClientRepository(session, current.firm_id).get(client_id) is None:
         raise NotFound("client not found")
@@ -46,6 +53,12 @@ def deposit(session: Session, current: CurrentUser, client_id: int, amount: floa
 
 def withdraw(session: Session, current: CurrentUser, client_id: int, amount: float, memo: str = "",
              matter_id: int | None = None) -> float:
+    """Record a trust withdrawal for a client and return the client's new balance; commits.
+
+    Owner/lawyer only. Checks the whole firm's trust balance, not the client's, so one client's money can
+    cover another's withdrawal and the client balance can go negative (issue 05). The client is not checked
+    to exist, and no audit event is written (issue 12).
+    """
     require_role(current, Role.OWNER, Role.LAWYER)
     _positive(amount)
     repo = TrustRepository(session, current.firm_id)
@@ -64,7 +77,8 @@ def withdraw(session: Session, current: CurrentUser, client_id: int, amount: flo
 def transfer_to_invoice(session: Session, current: CurrentUser, invoice: Invoice, amount: float) -> TrustTransaction:
     """Move money from the client's trust balance to pay an invoice.
 
-    Does not commit: the caller records the payment in the same transaction.
+    Does not commit: the caller records the payment in the same transaction. Checks the client balance
+    (InsufficientFunds) and writes `trust.transfer`.
     """
     _positive(amount)
     matter = session.get(Matter, invoice.matter_id)
@@ -83,10 +97,15 @@ def transfer_to_invoice(session: Session, current: CurrentUser, invoice: Invoice
 
 
 def client_balance(session: Session, current: CurrentUser, client_id: int) -> float:
+    """Return a client's current trust balance (does not check the client exists)."""
     return TrustRepository(session, current.firm_id).client_balance(client_id)
 
 
 def ledger(session: Session, current: CurrentUser, client_id: int) -> list[dict]:
+    """Return the client's trust ledger rows with a running balance (client statement view).
+
+    Raises NotFound if the client is not in the caller's firm.
+    """
     if ClientRepository(session, current.firm_id).get(client_id) is None:
         raise NotFound("client not found")
     running = 0.0

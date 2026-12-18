@@ -1,3 +1,5 @@
+"""Firm (tenant) model."""
+
 from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -6,6 +8,11 @@ from app.models.base import TimestampMixin
 
 
 class Firm(TimestampMixin, Base):
+    """The tenant: a law firm. Every other table points at it through firm_id.
+
+    Holds firm-wide defaults: locale, jurisdiction for deadline rules and invoice payment terms.
+    """
+
     __tablename__ = "firm"
 
     id: Mapped[int] = mapped_column(primary_key=True)

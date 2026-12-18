@@ -57,6 +57,10 @@ COURT_HOLIDAYS: dict[str, set[date]] = {
 
 
 def holidays_for(jurisdiction: str) -> set[date]:
+    """Return the court holidays for `jurisdiction`; ValueError if unsupported so we never assume none.
+
+    Returns the shared module-level set: callers must not mutate it.
+    """
     try:
         return COURT_HOLIDAYS[jurisdiction]
     except KeyError as exc:

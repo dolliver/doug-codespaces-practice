@@ -8,11 +8,17 @@ from app.models import Client, Firm, Invoice, Matter
 
 
 def render_text(session: Session, firm: Firm, invoice: Invoice) -> str:
+    """Render an invoice as localised plain text for the PDF service.
+
+    Labels, dates and money use the firm's locale (not the client's). Drafts have no number and are labelled
+    as drafts. Loads matter and client with session.get, so callers must pass an already firm-checked invoice.
+    """
     matter = session.get(Matter, invoice.matter_id)
     client = session.get(Client, matter.client_id)
     loc = firm.locale
 
     def money(x: float) -> str:
+        """Format an amount in the invoice currency and firm locale."""
         return format_money(x, invoice.currency, loc)
 
     title = t("invoice.title", loc)

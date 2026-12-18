@@ -16,6 +16,11 @@ from app.rules.business_days import (
 
 @dataclass(frozen=True)
 class DeadlineRule:
+    """Static definition of a procedural deadline: how many days, how to count, and which way.
+
+    `applies_to_event_kinds` lets calendar events (hearing, trial) auto-generate the rule's deadlines.
+    """
+
     code: str
     title: str
     days: int
@@ -43,6 +48,7 @@ RULES: dict[str, DeadlineRule] = {
 
 
 def get_rule(code: str) -> DeadlineRule:
+    """Look up a rule by code; raises ValueError (not KeyError) so callers can map it to a 400."""
     try:
         return RULES[code]
     except KeyError as exc:
@@ -50,10 +56,16 @@ def get_rule(code: str) -> DeadlineRule:
 
 
 def rules_for_event(kind: str, jurisdiction: str) -> list[DeadlineRule]:
+    """Return the rules a calendar event of `kind` triggers in `jurisdiction` (e.g. trial -> witness list)."""
     return [r for r in RULES.values() if kind in r.applies_to_event_kinds and jurisdiction in r.jurisdictions]
 
 
 def compute_due_date(rule: DeadlineRule, trigger: date, jurisdiction: str) -> date:
+    """Turn a trigger date into the due date for `rule` in `jurisdiction`.
+
+    Court-day rules delegate to business-day arithmetic (affected by issue 03 for "after"); calendar-day
+    rules roll forward (after) or back (before) to a court day. Raises ValueError if the rule does not apply.
+    """
     if jurisdiction not in rule.jurisdictions:
         raise ValueError(f"rule {rule.code} does not apply in {jurisdiction}")
 

@@ -1,3 +1,5 @@
+"""Audit trail model."""
+
 from sqlalchemy import JSON, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -6,6 +8,12 @@ from app.models.base import FirmScopedMixin, TimestampMixin
 
 
 class AuditEvent(FirmScopedMixin, TimestampMixin, Base):
+    """One recorded action by a user on an entity (who did what to which record, when).
+
+    Law firms need an audit trail for trust and billing changes; services write these, the API only reads them.
+    actor_id is nullable for system/job actions; entity is identified loosely by (entity_type, entity_id) with no FK.
+    """
+
     __tablename__ = "audit_event"
 
     id: Mapped[int] = mapped_column(primary_key=True)

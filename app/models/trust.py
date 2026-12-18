@@ -1,3 +1,5 @@
+"""Client trust account (IOLTA) ledger model."""
+
 import enum
 
 from sqlalchemy import Enum, Float, ForeignKey, String
@@ -8,6 +10,8 @@ from app.models.base import FirmScopedMixin, TimestampMixin
 
 
 class TrustKind(str, enum.Enum):
+    """Kind of trust movement; only DEPOSIT increases a balance."""
+
     DEPOSIT = "deposit"
     WITHDRAWAL = "withdrawal"
     TRANSFER = "transfer"  # trust -> operating, to pay an invoice
@@ -29,4 +33,8 @@ class TrustTransaction(FirmScopedMixin, TimestampMixin, Base):
 
     @property
     def signed_amount(self) -> float:
+        """Return amount signed for balance math: positive for deposits, negative otherwise.
+
+        Mirrors the SQL CASE used by TrustRepository; amount itself is stored positive.
+        """
         return self.amount if self.kind == TrustKind.DEPOSIT else -self.amount

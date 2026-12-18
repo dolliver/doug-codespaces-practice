@@ -1,3 +1,5 @@
+"""Background job queue and notification outbox models."""
+
 from datetime import datetime
 
 from sqlalchemy import JSON, DateTime, String, Text

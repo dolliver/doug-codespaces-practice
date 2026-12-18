@@ -21,6 +21,7 @@ PAYMENT_METHODS = {"card", "bank", "trust"}
 
 
 def get_invoice(session: Session, current: CurrentUser, invoice_id: int) -> Invoice:
+    """Load an invoice in the caller's firm whose matter the caller may access, or raise NotFound."""
     invoice = InvoiceRepository(session, current.firm_id).get(invoice_id)
     if invoice is None:
         raise NotFound("invoice not found")
@@ -29,12 +30,17 @@ def get_invoice(session: Session, current: CurrentUser, invoice_id: int) -> Invo
 
 
 def list_invoices(session: Session, current: CurrentUser, matter_id: int) -> list[Invoice]:
+    """List the invoices of a matter the caller may access (raises NotFound otherwise)."""
     matter = get_matter(session, current, matter_id)
     return InvoiceRepository(session, current.firm_id).list(matter_id=matter.id)
 
 
 def create_draft(session: Session, current: CurrentUser, matter_id: int) -> Invoice:
-    """Build a draft invoice from the matter's unbilled time and expenses."""
+    """Build a draft invoice from the matter's unbilled time and expenses.
+
+    Owner/lawyer only. Raises ValidationFailed if nothing is unbilled. Writes `invoice.drafted`; commits.
+    Sources stay unbilled until issue(), so repeated calls create drafts with the same lines. Note: see issue 09.
+    """
     require_role(current, Role.OWNER, Role.LAWYER)
     matter = get_matter(session, current, matter_id)
     entries = TimeEntryRepository(session, current.firm_id).unbilled(matter.id)
@@ -59,6 +65,10 @@ def create_draft(session: Session, current: CurrentUser, matter_id: int) -> Invo
 
 
 def _line_for_time(invoice: Invoice, entry: TimeEntry) -> InvoiceLine:
+    """Build an invoice line from a time entry (hours x rate snapshotted on the entry).
+
+    Amount is an unrounded float product. Note: see issue 01.
+    """
     return InvoiceLine(
         firm_id=invoice.firm_id,
         invoice_id=invoice.id,
@@ -72,6 +82,7 @@ def _line_for_time(invoice: Invoice, entry: TimeEntry) -> InvoiceLine:
 
 
 def _line_for_expense(invoice: Invoice, expense: Expense) -> InvoiceLine:
+    """Build an invoice line from an expense (quantity 1 at the expense amount)."""
     return InvoiceLine(
         firm_id=invoice.firm_id,
         invoice_id=invoice.id,
@@ -85,6 +96,11 @@ def _line_for_expense(invoice: Invoice, expense: Expense) -> InvoiceLine:
 
 
 def _recalculate_totals(invoice: Invoice) -> None:
+    """Set subtotal, tax and total from the invoice lines using the configured sales tax rate.
+
+    Float arithmetic with no rounding to the cent, so tax can carry sub-cent digits. Note: see issue 01.
+    Tax rate is a single global setting, not per jurisdiction.
+    """
     subtotal = 0.0
     for line in invoice.lines:
         subtotal += line.amount
@@ -94,6 +110,12 @@ def _recalculate_totals(invoice: Invoice) -> None:
 
 
 def issue(session: Session, current: CurrentUser, invoice_id: int) -> Invoice:
+    """Issue a draft invoice: assign a number, dates and status, mark sources billed; commits.
+
+    Owner/lawyer only; Conflict unless DRAFT. Due date uses firm payment terms; dates use server-local today.
+    Enqueues the first `invoice_reminder` job and writes `invoice.issued` in the same transaction.
+    Does not check that sources are still unbilled, so two drafts of the same work can both issue (issue 09).
+    """
     require_role(current, Role.OWNER, Role.LAWYER)
     invoice = get_invoice(session, current, invoice_id)
     if invoice.status != InvoiceStatus.DRAFT:
@@ -122,6 +144,10 @@ def issue(session: Session, current: CurrentUser, invoice_id: int) -> Invoice:
 
 
 def _mark_sources_billed(session: Session, invoice: Invoice) -> None:
+    """Link each line's time entry or expense to the invoice so it is no longer unbilled.
+
+    Overwrites any existing invoice_id without checking it (see issue 09).
+    """
     time_repo = TimeEntryRepository(session, invoice.firm_id)
     expense_repo = ExpenseRepository(session, invoice.firm_id)
     for line in invoice.lines:
@@ -131,6 +157,10 @@ def _mark_sources_billed(session: Session, invoice: Invoice) -> None:
 
 
 def void(session: Session, current: CurrentUser, invoice_id: int, reason: str) -> Invoice:
+    """Void an unpaid invoice and release its time entries and expenses for rebilling; commits.
+
+    Owner only. Conflict if paid, partially paid or already void. Writes `invoice.voided` with the reason.
+    """
     require_role(current, Role.OWNER)
     invoice = get_invoice(session, current, invoice_id)
     if invoice.status in (InvoiceStatus.PAID, InvoiceStatus.PARTIALLY_PAID, InvoiceStatus.VOID):
@@ -147,6 +177,12 @@ def void(session: Session, current: CurrentUser, invoice_id: int, reason: str) -
 
 
 def record_payment(session: Session, current: CurrentUser, invoice_id: int, data) -> Payment:
+    """Record a payment on an issued invoice and update amount paid and status; commits.
+
+    Validates status, method, positive amount and that it does not exceed the balance (half-cent tolerance).
+    Trust payments need owner/lawyer and move money from client trust in the same transaction.
+    Writes `invoice.payment_recorded`. Raises Conflict, ValidationFailed or InsufficientFunds.
+    """
     invoice = get_invoice(session, current, invoice_id)
     if invoice.status not in (InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID):
         raise Conflict(f"cannot pay an invoice that is {invoice.status.value}")

@@ -1,3 +1,5 @@
+"""Request/response schemas for the firm, its users and clients."""
+
 from pydantic import BaseModel
 
 from app.models.user import Role
@@ -5,6 +7,8 @@ from app.schemas.common import ORMModel
 
 
 class FirmOut(ORMModel):
+    """Firm settings as returned by the API."""
+
     id: int
     name: str
     country: str
@@ -14,6 +18,8 @@ class FirmOut(ORMModel):
 
 
 class FirmUpdate(BaseModel):
+    """Partial update of firm settings; country cannot be changed here."""
+
     name: str | None = None
     locale: str | None = None
     jurisdiction: str | None = None
@@ -21,6 +27,8 @@ class FirmUpdate(BaseModel):
 
 
 class UserOut(ORMModel):
+    """Firm user as returned by the API."""
+
     id: int
     name: str
     email: str
@@ -30,6 +38,8 @@ class UserOut(ORMModel):
 
 
 class UserIn(BaseModel):
+    """Request to add a user to the firm. email is a plain str (not validated as an email)."""
+
     name: str
     email: str
     role: Role = Role.LAWYER
@@ -37,6 +47,8 @@ class UserIn(BaseModel):
 
 
 class UserUpdate(BaseModel):
+    """Partial update of a user; email cannot be changed here."""
+
     name: str | None = None
     role: Role | None = None
     default_rate: float | None = None
@@ -44,6 +56,8 @@ class UserUpdate(BaseModel):
 
 
 class ClientOut(ORMModel):
+    """Client as returned by the API."""
+
     id: int
     name: str
     email: str | None
@@ -52,6 +66,8 @@ class ClientOut(ORMModel):
 
 
 class ClientIn(BaseModel):
+    """Request to create a client; kind is person or company (not enforced by the schema)."""
+
     name: str
     email: str | None = None
     kind: str = "person"
@@ -59,8 +75,8 @@ class ClientIn(BaseModel):
 
 
 class ClientUpdate(BaseModel):
+    """Partial update of a client; omitted fields are unchanged."""
+
     name: str | None = None
     email: str | None = None
     locale: str | None = None
-
-

@@ -1,3 +1,5 @@
+"""Firm users (owner, lawyer, staff): listing, creation and profile/role/rate updates."""
+
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
@@ -10,10 +12,12 @@ from app.services import audit_service
 
 
 def list_users(session: Session, current: CurrentUser) -> list[User]:
+    """List the users of the caller's firm."""
     return UserRepository(session, current.firm_id).list()
 
 
 def get_user(session: Session, current: CurrentUser, user_id: int) -> User:
+    """Load a user in the caller's firm or raise NotFound."""
     user = UserRepository(session, current.firm_id).get(user_id)
     if user is None:
         raise NotFound("user not found")
@@ -21,6 +25,10 @@ def get_user(session: Session, current: CurrentUser, user_id: int) -> User:
 
 
 def create_user(session: Session, current: CurrentUser, data) -> User:
+    """Create a firm user; owner only; writes `user.created` with the role; commits.
+
+    Raises Conflict if the email is taken and ValidationFailed on a negative default rate.
+    """
     require_role(current, Role.OWNER)
     repo = UserRepository(session, current.firm_id)
     if repo.by_email(data.email):
@@ -34,6 +42,11 @@ def create_user(session: Session, current: CurrentUser, data) -> User:
 
 
 def update_user(session: Session, current: CurrentUser, user_id: int, data) -> User:
+    """Apply a partial update to a firm user; writes `user.updated` with field names; commits.
+
+    No role check, so any user (including staff) can change any user's role or rate, even their own to
+    owner. Note: see issue 16.
+    """
     user = get_user(session, current, user_id)
     changes = data.model_dump(exclude_unset=True)
     if "default_rate" in changes and changes["default_rate"] < 0:

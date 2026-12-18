@@ -1,3 +1,5 @@
+"""Calendar models: court/meeting events and rule-computed deadlines."""
+
 from datetime import date
 
 from sqlalchemy import Date, ForeignKey, String
@@ -8,6 +10,11 @@ from app.models.base import FirmScopedMixin, TimestampMixin
 
 
 class CalendarEvent(FirmScopedMixin, TimestampMixin, Base):
+    """A dated event on a matter (hearing, trial, meeting) in a jurisdiction.
+
+    Deadlines can be derived from it via court rules; jurisdiction selects the rule set and holiday calendar.
+    """
+
     __tablename__ = "calendar_event"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -22,6 +29,11 @@ class CalendarEvent(FirmScopedMixin, TimestampMixin, Base):
 
 
 class Deadline(FirmScopedMixin, TimestampMixin, Base):
+    """A due date computed by a court rule (rule_code) from a trigger date in a jurisdiction.
+
+    Optionally tied to the CalendarEvent that triggered it; status is open or done.
+    """
+
     __tablename__ = "deadline"
 
     id: Mapped[int] = mapped_column(primary_key=True)

@@ -1,3 +1,5 @@
+"""Matters: the access gate (get_matter), CRUD, listing/search, per-user access and rate overrides."""
+
 from datetime import date
 
 from sqlalchemy import select
@@ -17,7 +19,11 @@ from app.services import audit_service
 
 
 def get_matter(session: Session, current: CurrentUser, matter_id: int) -> Matter:
-    """Load a matter the current user may see, or raise NotFound."""
+    """Load a matter the current user may see, or raise NotFound.
+
+    The access gate reused by most services: firm scoping plus restricted-matter access. NotFound (not
+    Forbidden) so callers can't probe for matters they may not see.
+    """
     matter = MatterRepository(session, current.firm_id).get(matter_id)
     if matter is None or not can_access_matter(session, current, matter):
         raise NotFound("matter not found")
@@ -25,6 +31,10 @@ def get_matter(session: Session, current: CurrentUser, matter_id: int) -> Matter
 
 
 def create_matter(session: Session, current: CurrentUser, data) -> Matter:
+    """Open a matter for a client in the caller's firm; writes `matter.created`; commits.
+
+    Client and optional responsible lawyer must belong to the firm (NotFound otherwise). No role check.
+    """
     if ClientRepository(session, current.firm_id).get(data.client_id) is None:
         raise NotFound("client not found")
     lawyer_id = data.responsible_lawyer_id
@@ -47,6 +57,10 @@ def create_matter(session: Session, current: CurrentUser, data) -> Matter:
 
 
 def update_matter(session: Session, current: CurrentUser, matter_id: int, data) -> Matter:
+    """Apply a partial update to a visible matter; writes `matter.updated` with field names; commits.
+
+    Closing is refused while the matter has unbilled time (ValidationFailed), so no work goes unbilled.
+    """
     matter = get_matter(session, current, matter_id)
     changes = data.model_dump(exclude_unset=True)
 
@@ -70,6 +84,11 @@ def list_matters(
     status: MatterStatus | None = None,
     client_id: int | None = None,
 ) -> dict:
+    """Return one page of matters visible to the caller, optionally filtered by status or client.
+
+    Each row is built by matter_summary, which lazy-loads client and lawyer and queries unbilled hours per
+    row (N+1, issue 11).
+    """
     stmt = visible_matters_filter(select(Matter), current)
     if status is not None:
         stmt = stmt.where(Matter.status == status)
@@ -81,7 +100,11 @@ def list_matters(
 
 
 def search_matters(session: Session, current: CurrentUser, q: str, limit: int = 20) -> list[dict]:
-    """Quick search by matter title or client name (used by the global search box)."""
+    """Quick search by matter title or client name (used by the global search box).
+
+    Scoped to the firm only: does not apply visible_matters_filter, so restricted matters the caller is
+    blocked from are returned. Note: see issue 14.
+    """
     from app.models import Client
 
     pattern = f"%{q.strip()}%"
@@ -100,6 +123,7 @@ def search_matters(session: Session, current: CurrentUser, q: str, limit: int = 
 
 
 def matter_summary(matter: Matter, time_repo: TimeEntryRepository) -> dict:
+    """Build the list-view dict for a matter, including its unbilled hours."""
     return {
         "id": matter.id,
         "title": matter.title,
@@ -114,6 +138,11 @@ def matter_summary(matter: Matter, time_repo: TimeEntryRepository) -> dict:
 
 
 def set_access(session: Session, current: CurrentUser, matter_id: int, user_id: int, mode: AccessMode | None):
+    """Grant, change or remove (mode None) a user's access to a matter; commits.
+
+    Owner/lawyer only, on a matter the caller can see, for a user of the same firm. Writes
+    `matter.access_changed`.
+    """
     require_role(current, Role.OWNER, Role.LAWYER)
     matter = get_matter(session, current, matter_id)
     if UserRepository(session, current.firm_id).get(user_id) is None:
@@ -126,6 +155,11 @@ def set_access(session: Session, current: CurrentUser, matter_id: int, user_id: 
 
 
 def set_rate(session: Session, current: CurrentUser, matter_id: int, user_id: int, rate: float) -> MatterRate:
+    """Create or update a user's hourly rate override on a matter; writes `matter.rate_set`; commits.
+
+    Owner/lawyer only. The rate is not validated, so negative or zero rates are accepted and flow into
+    time entries and invoices. Note: see issue 17.
+    """
     require_role(current, Role.OWNER, Role.LAWYER)
     matter = get_matter(session, current, matter_id)
     if UserRepository(session, current.firm_id).get(user_id) is None:

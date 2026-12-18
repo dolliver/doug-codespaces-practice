@@ -1,3 +1,5 @@
+"""Billable and non-billable expenses (disbursements) logged against a matter."""
+
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
@@ -8,6 +10,10 @@ from app.services.matter_service import get_matter
 
 
 def add_expense(session: Session, current: CurrentUser, matter_id: int, data) -> Expense:
+    """Log an expense on a visible matter for the caller; amount must be positive; commits.
+
+    Unbilled expenses are picked up by the next draft invoice. No audit event is written (suspected gap).
+    """
     matter = get_matter(session, current, matter_id)
     if data.amount <= 0:
         raise ValidationFailed("amount must be positive")
@@ -26,5 +32,6 @@ def add_expense(session: Session, current: CurrentUser, matter_id: int, data) ->
 
 
 def list_expenses(session: Session, current: CurrentUser, matter_id: int) -> list[Expense]:
+    """List the expenses of a matter the caller may access (raises NotFound otherwise)."""
     matter = get_matter(session, current, matter_id)
     return ExpenseRepository(session, current.firm_id).list(matter_id=matter.id)

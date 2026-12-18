@@ -20,7 +20,13 @@ HANDLERS: dict[str, Callable[[Session, Job], None]] = {}
 
 
 def handler(kind: str):
+    """Decorator registering `fn` as the handler for jobs of `kind` in HANDLERS.
+
+    The worker dispatches on `Job.kind`; registration happens at import, so this module must be imported.
+    """
+
     def register(fn):
+        """Store `fn` under `kind` (last registration wins) and return it unchanged."""
         HANDLERS[kind] = fn
         return fn
 
@@ -29,6 +35,12 @@ def handler(kind: str):
 
 @handler("invoice_reminder")
 def send_invoice_reminder(session: Session, job: Job) -> None:
+    """Queue a localized overdue-reminder Notification for an unpaid invoice, then schedule the next step.
+
+    Skips invoices that are paid/void or clients without email. Steps follow settings.reminder_days_after_due
+    (days after due, sent at 09:00 UTC). Writes a Notification and may enqueue a Job; the worker commits.
+    Note: see issue 15: nothing de-duplicates per invoice/step, so a job run twice sends twice.
+    """
     invoice = session.get(Invoice, job.payload["invoice_id"])
     if invoice is None or invoice.status not in (InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID):
         return
@@ -74,7 +86,11 @@ def send_invoice_reminder(session: Session, job: Job) -> None:
 
 @handler("recalculate_deadlines")
 def recalculate_deadlines(session: Session, job: Job) -> None:
-    """Recompute open deadlines, e.g. after a holiday calendar update."""
+    """Recompute open deadlines, e.g. after a holiday calendar update.
+
+    Scoped to the job's firm and optionally one calendar event (`payload.event_id`), e.g. after a hearing
+    moves. Delegates to deadline_service.recalculate; the worker commits.
+    """
     stmt = select(Deadline).where(Deadline.firm_id == job.firm_id, Deadline.status == "open")
     if "event_id" in job.payload:
         stmt = stmt.where(Deadline.event_id == job.payload["event_id"])
@@ -88,8 +104,10 @@ def recalculate_deadlines(session: Session, job: Job) -> None:
 
 @handler("noop")
 def noop(session: Session, job: Job) -> None:
+    """Do nothing; used to test the queue/worker plumbing."""
     return None
 
 
 def today() -> date:
+    """Return today's date; a seam tests can patch to control "now" in handlers."""
     return date.today()

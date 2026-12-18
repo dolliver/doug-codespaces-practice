@@ -1,3 +1,7 @@
+"""Request/response schemas for time, expenses, invoices and payments.
+
+Validation is type-only: no positivity or range checks on hours or amounts here."""
+
 from datetime import date
 
 from pydantic import BaseModel
@@ -7,6 +11,11 @@ from app.schemas.common import ORMModel
 
 
 class TimeEntryIn(BaseModel):
+    """Request to log time on a matter.
+
+    user_id defaults to the caller; rate is not accepted, the service resolves it (override or default_rate).
+    """
+
     user_id: int | None = None
     worked_on: date
     hours: float
@@ -15,6 +24,8 @@ class TimeEntryIn(BaseModel):
 
 
 class TimeEntryUpdate(BaseModel):
+    """Partial update of a time entry; omitted (None) fields are left unchanged."""
+
     worked_on: date | None = None
     hours: float | None = None
     description: str | None = None
@@ -22,6 +33,8 @@ class TimeEntryUpdate(BaseModel):
 
 
 class TimeEntryOut(ORMModel):
+    """Time entry as returned by the API, including the captured rate and invoice link."""
+
     id: int
     matter_id: int
     user_id: int
@@ -34,6 +47,8 @@ class TimeEntryOut(ORMModel):
 
 
 class ExpenseIn(BaseModel):
+    """Request to record an expense on a matter."""
+
     incurred_on: date
     amount: float
     description: str = ""
@@ -41,6 +56,8 @@ class ExpenseIn(BaseModel):
 
 
 class ExpenseOut(ORMModel):
+    """Expense as returned by the API."""
+
     id: int
     matter_id: int
     incurred_on: date
@@ -51,6 +68,8 @@ class ExpenseOut(ORMModel):
 
 
 class InvoiceLineOut(ORMModel):
+    """One invoice line as returned by the API (kind is time or expense)."""
+
     id: int
     kind: str
     source_id: int
@@ -61,6 +80,8 @@ class InvoiceLineOut(ORMModel):
 
 
 class InvoiceOut(ORMModel):
+    """Invoice with its totals, status and lines. number is null while the invoice is a draft."""
+
     id: int
     matter_id: int
     number: str | None
@@ -76,10 +97,17 @@ class InvoiceOut(ORMModel):
 
 
 class VoidIn(BaseModel):
+    """Request to void an invoice; the reason is kept for the audit trail."""
+
     reason: str
 
 
 class PaymentIn(BaseModel):
+    """Request to record a payment against an invoice.
+
+    currency and received_on default server-side (invoice currency, today) when omitted.
+    """
+
     amount: float
     method: str = "bank"
     currency: str | None = None
@@ -88,6 +116,8 @@ class PaymentIn(BaseModel):
 
 
 class PaymentOut(ORMModel):
+    """Payment as returned by the API."""
+
     id: int
     invoice_id: int
     amount: float

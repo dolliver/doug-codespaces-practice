@@ -1,3 +1,5 @@
+"""Document models: a logical document on a matter and its stored versions."""
+
 from datetime import datetime
 
 from sqlalchemy import DateTime, ForeignKey, String
@@ -8,6 +10,11 @@ from app.models.base import FirmScopedMixin, TimestampMixin
 
 
 class Document(FirmScopedMixin, TimestampMixin, Base):
+    """A document filed on a matter; content lives in DocumentVersion rows.
+
+    Soft-deleted by setting deleted_at, so history is kept; versions are ordered by version number.
+    """
+
     __tablename__ = "document"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -24,6 +31,11 @@ class Document(FirmScopedMixin, TimestampMixin, Base):
 
 
 class DocumentVersion(FirmScopedMixin, TimestampMixin, Base):
+    """One uploaded revision of a document, pointing at its blob via storage_key.
+
+    No unique constraint on (document_id, version): numbering relies on the repository's max+1.
+    """
+
     __tablename__ = "document_version"
 
     id: Mapped[int] = mapped_column(primary_key=True)

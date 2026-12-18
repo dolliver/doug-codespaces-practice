@@ -1,6 +1,9 @@
 """Demo data: three firms (US, Ireland, Spain).
 
     python -m app.seed
+
+WARNING: running it DROPS all tables (and schema_version) in the DB that LEDGERLY_DATABASE_URL points to,
+then re-migrates and seeds. Never run it against a database you care about.
 """
 
 from datetime import date, timedelta
@@ -26,6 +29,10 @@ from app.rules.deadline_rules import RULES, compute_due_date
 
 
 def seed(session: Session) -> None:
+    """Insert the base fixtures: 3 firms (US, IE, ES), their users, clients and one matter per client.
+
+    Fixed ids so docs, tests and manual curl examples can rely on them; flushes but does not commit.
+    """
     session.add_all(
         [
             Firm(id=1, name="Harper & Cole LLP", country="US", locale="en_US", jurisdiction="US-FED"),
@@ -70,7 +77,11 @@ def seed(session: Session) -> None:
 
 
 def seed_demo_activity(session: Session) -> None:
-    """Extra rows so the API has something to show when run locally."""
+    """Extra rows so the API has something to show when run locally.
+
+    Adds time entries, a trust deposit, documents with versions, a hearing and its rule-based deadline; flushes
+    only.
+    """
     today = date.today()
     session.add_all(
         [

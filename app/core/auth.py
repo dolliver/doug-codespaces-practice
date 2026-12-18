@@ -22,6 +22,12 @@ from app.models.user import Role
 
 @dataclass(frozen=True)
 class CurrentUser:
+    """Identity of the caller for one request, resolved from the gateway headers.
+
+    Immutable and detached from the ORM so services can pass it around freely; every tenant-scoped
+    query filters on `firm_id` and permission checks read `role`.
+    """
+
     id: int
     firm_id: int
     role: Role
@@ -29,6 +35,7 @@ class CurrentUser:
 
     @property
     def is_owner(self) -> bool:
+        """Return True for firm owners, who bypass matter access lists (ethical walls)."""
         return self.role == Role.OWNER
 
 
@@ -37,6 +44,12 @@ def get_current_user(
     x_user_id: int | None = Header(None),
     session: Session = Depends(get_session),
 ) -> CurrentUser:
+    """Resolve the acting user from `X-Firm-Id` / `X-User-Id` (FastAPI dependency).
+
+    The gateway has already authenticated the caller; here we only check the firm exists and the user is
+    active and belongs to it (tenant isolation). Without `X-User-Id` (firm API-key integrations) the
+    firm's first active owner, by lowest id, is used. Raises Unauthorized if either lookup fails.
+    """
     firm = session.get(Firm, x_firm_id)
     if firm is None:
         raise Unauthorized("unknown firm")

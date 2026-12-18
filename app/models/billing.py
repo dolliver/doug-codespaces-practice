@@ -1,3 +1,7 @@
+"""Billing models: time, expenses, invoices, invoice lines and payments.
+
+All money columns are Float (not Decimal), so totals can carry binary rounding errors."""
+
 import enum
 from datetime import date
 
@@ -9,6 +13,11 @@ from app.models.base import FirmScopedMixin, TimestampMixin
 
 
 class TimeEntry(FirmScopedMixin, TimestampMixin, Base):
+    """Hours a user worked on a matter, priced at the rate captured when the entry was made.
+
+    invoice_id is set once the entry is billed; unbilled = billable and invoice_id is NULL.
+    """
+
     __tablename__ = "time_entry"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -23,6 +32,11 @@ class TimeEntry(FirmScopedMixin, TimestampMixin, Base):
 
 
 class Expense(FirmScopedMixin, TimestampMixin, Base):
+    """A cost incurred on a matter (filing fee, courier...) that may be re-billed to the client.
+
+    Same billed/unbilled rule as TimeEntry via invoice_id.
+    """
+
     __tablename__ = "expense"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -36,6 +50,8 @@ class Expense(FirmScopedMixin, TimestampMixin, Base):
 
 
 class InvoiceStatus(str, enum.Enum):
+    """Invoice lifecycle: draft -> issued -> partially_paid -> paid; void cancels an invoice."""
+
     DRAFT = "draft"
     ISSUED = "issued"
     PARTIALLY_PAID = "partially_paid"
@@ -44,6 +60,11 @@ class InvoiceStatus(str, enum.Enum):
 
 
 class Invoice(FirmScopedMixin, TimestampMixin, Base):
+    """A bill to the client for one matter, built from unbilled time and expenses.
+
+    number stays NULL while draft and is assigned on issue; totals and amount_paid are stored, not derived.
+    """
+
     __tablename__ = "invoice"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -63,10 +84,16 @@ class Invoice(FirmScopedMixin, TimestampMixin, Base):
 
     @property
     def balance_due(self) -> float:
+        """Return what the client still owes: total minus amount_paid (Float arithmetic)."""
         return self.total - self.amount_paid
 
 
 class InvoiceLine(FirmScopedMixin, Base):
+    """One line on an invoice, copied from a TimeEntry or Expense.
+
+    source_id points at that row according to kind, with no FK, so the link is not enforced by the DB.
+    """
+
     __tablename__ = "invoice_line"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -82,6 +109,11 @@ class InvoiceLine(FirmScopedMixin, Base):
 
 
 class Payment(FirmScopedMixin, TimestampMixin, Base):
+    """Money received against an invoice (card, bank transfer, or a transfer from trust).
+
+    Recording one is expected to bump Invoice.amount_paid and status in the billing service.
+    """
+
     __tablename__ = "payment"
 
     id: Mapped[int] = mapped_column(primary_key=True)

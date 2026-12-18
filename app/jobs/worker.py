@@ -23,6 +23,10 @@ logger = logging.getLogger("ledgerly.worker")
 
 
 def _due_jobs(session: Session, now: datetime, limit: int) -> list[Job]:
+    """Return up to `limit` queued jobs whose `run_after` has passed, oldest first.
+
+    Plain SELECT with no row lock or claim step: concurrent workers can pick the same jobs (see issue 15).
+    """
     stmt = (
         select(Job)
         .where(Job.status == "queued", Job.run_after <= now)
@@ -33,6 +37,11 @@ def _due_jobs(session: Session, now: datetime, limit: int) -> list[Job]:
 
 
 def run_pending(session: Session, now: datetime | None = None, limit: int | None = None) -> dict:
+    """Run one batch of due jobs and return counts of done / failed / retried.
+
+    Each job commits on its own: success marks it done; an exception rolls back the handler's writes,
+    records the error and either retries with linear backoff (5 min x attempts) or fails at job_max_attempts.
+    """
     now = now or utcnow()
     stats = {"done": 0, "failed": 0, "retried": 0}
     for job in _due_jobs(session, now, limit or settings.job_batch_size):
@@ -50,7 +59,7 @@ def run_pending(session: Session, now: datetime | None = None, limit: int | None
         except Exception as exc:  # noqa: BLE001
             session.rollback()
             job = session.get(Job, job.id)
-            job.attempts = attempts
+            job.attempts = attempts  # rollback undid the increment; keep the attempt counted
             job.last_error = "".join(traceback.format_exception_only(exc)).strip()
             if job.attempts >= settings.job_max_attempts:
                 job.status = "failed"
@@ -64,6 +73,7 @@ def run_pending(session: Session, now: datetime | None = None, limit: int | None
 
 
 def main() -> None:
+    """CLI entry point: poll for due jobs every `--interval` seconds, or one batch with `--once`."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--interval", type=float, default=5.0)
