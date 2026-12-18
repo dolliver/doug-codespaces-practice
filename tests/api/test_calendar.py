@@ -93,8 +93,10 @@ def test_matter_deadlines_ethical_wall_404(client):
     assert client.get("/matters/1/deadlines", headers=headers(US_FIRM, SAM_LAWYER)).status_code == 200
 
 
-# Matter 2 (Reyes estate) has no deadlines in the seed: the answer is 200 with an empty list, not 404.
+# Matter 2 (Reyes estate) has no deadlines: the answer is 200 with an empty list, not 404.
+# Matter 1 gets a deadline first, so a list that ignored the matter would not be empty.
 def test_matter_deadlines_empty_list(client):
+    _add_hearing(client)
     r = client.get("/matters/2/deadlines", headers=headers(US_FIRM, DANA_OWNER))
     assert r.status_code == 200
     assert r.json() == []
