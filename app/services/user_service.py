@@ -9,10 +9,14 @@ from app.repositories.firms import UserRepository
 from app.services import audit_service
 
 
+# Lists all users of the current user's firm via the firm-scoped repository. No role restriction.
+# Used for firm user listings; results never include users from other firms.
 def list_users(session: Session, current: CurrentUser) -> list[User]:
     return UserRepository(session, current.firm_id).list()
 
 
+# Fetches one user within the firm or raises NotFound, so users from other firms cannot be read.
+# Also reused by update_user as its existence check.
 def get_user(session: Session, current: CurrentUser, user_id: int) -> User:
     user = UserRepository(session, current.firm_id).get(user_id)
     if user is None:
@@ -20,6 +24,8 @@ def get_user(session: Session, current: CurrentUser, user_id: int) -> User:
     return user
 
 
+# Owner only. Creates a user after rejecting an email already known to the repository and a negative
+# default rate. The new user's role is recorded in the audit event.
 def create_user(session: Session, current: CurrentUser, data) -> User:
     require_role(current, Role.OWNER)
     repo = UserRepository(session, current.firm_id)
@@ -33,6 +39,8 @@ def create_user(session: Session, current: CurrentUser, data) -> User:
     return user
 
 
+# Partially updates a user with the fields sent, rejecting a negative default_rate, and audits the
+# changed field names. Unlike create_user there is no require_role check on this path.
 def update_user(session: Session, current: CurrentUser, user_id: int, data) -> User:
     user = get_user(session, current, user_id)
     changes = data.model_dump(exclude_unset=True)

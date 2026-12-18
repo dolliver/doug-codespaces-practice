@@ -11,11 +11,17 @@ from app.services import audit_service
 from app.services.matter_service import get_matter
 
 
+# Builds the object-storage path for a document version under the firm/matter prefix.
+# A short SHA-1 digest of firm, matter, filename and version is prefixed to the filename so each
+# version of the same file gets a distinct, deterministic key.
 def _storage_key(firm_id: int, matter_id: int, filename: str, version: int) -> str:
     digest = hashlib.sha1(f"{firm_id}/{matter_id}/{filename}/{version}".encode()).hexdigest()[:16]
     return f"firms/{firm_id}/matters/{matter_id}/{digest}-{filename}"
 
 
+# Registers a document on an accessible matter together with its version 1 record (size, checksum,
+# storage key). Only metadata is stored here; the title falls back to the filename. Document,
+# first version and audit event are committed together.
 def create_document(session: Session, current: CurrentUser, matter_id: int, data) -> Document:
     matter = get_matter(session, current, matter_id)
     repo = DocumentRepository(session, current.firm_id)
@@ -45,6 +51,8 @@ def create_document(session: Session, current: CurrentUser, matter_id: int, data
     return doc
 
 
+# Appends a new version to an existing document using the repository's next version number, and
+# derives a fresh storage key for it. Audited with the version number and committed.
 def add_version(session: Session, current: CurrentUser, document_id: int, data) -> DocumentVersion:
     doc = get_document(session, current, document_id)
     repo = DocumentRepository(session, current.firm_id)
@@ -64,6 +72,8 @@ def add_version(session: Session, current: CurrentUser, document_id: int, data) 
     return version
 
 
+# Loads a firm-scoped document with its versions or raises NotFound.
+# Unlike list/delete, this path does not call get_matter, so no matter access check happens here.
 def get_document(session: Session, current: CurrentUser, document_id: int) -> Document:
     doc = DocumentRepository(session, current.firm_id).get_with_versions(document_id)
     if doc is None:
@@ -71,11 +81,16 @@ def get_document(session: Session, current: CurrentUser, document_id: int) -> Do
     return doc
 
 
+# Lists the documents of a matter; get_matter runs first so the caller must be allowed to see
+# the matter before any document metadata is returned.
 def list_documents(session: Session, current: CurrentUser, matter_id: int) -> list[Document]:
     matter = get_matter(session, current, matter_id)
     return DocumentRepository(session, current.firm_id).for_matter(matter.id)
 
 
+# Soft-deletes a document by stamping deleted_at (UTC) instead of removing the row, keeping history.
+# Already-deleted documents are reported as NotFound, and get_matter enforces matter access before
+# the audited change is committed.
 def delete_document(session: Session, current: CurrentUser, document_id: int) -> None:
     doc = DocumentRepository(session, current.firm_id).get(document_id)
     if doc is None or doc.deleted_at is not None:

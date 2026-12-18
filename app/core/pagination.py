@@ -17,6 +17,8 @@ class PageParams:
     page_size: int
 
 
+# FastAPI dependency that parses and validates the page / page_size query parameters.
+# Bounds come from settings so every list endpoint shares the same default and maximum page size.
 def page_params(
     page: int = Query(1, ge=1, description="1-based page number"),
     page_size: int = Query(settings.default_page_size, ge=1, le=settings.max_page_size),
@@ -24,6 +26,9 @@ def page_params(
     return PageParams(page=page, page_size=page_size)
 
 
+# Runs a SELECT as one page and returns the page / page_size / total / items envelope used by list endpoints.
+# The total is counted over the statement with its ordering stripped; rows are skipped by page * page_size
+# and each row is passed through `transform` (identity by default) so callers can serialise items.
 def paginate(
     session: Session,
     stmt: Select,

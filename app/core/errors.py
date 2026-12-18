@@ -12,6 +12,8 @@ class AppError(Exception):
     status_code = 400
     code = "bad_request"
 
+    # Stores the human-readable message (defaulting to the class-level code) plus arbitrary detail kwargs.
+    # The extra details are kept so the HTTP error handler can echo them back in the response body.
     def __init__(self, message: str = "", **details):
         super().__init__(message or self.code)
         self.message = message or self.code
@@ -43,7 +45,11 @@ class ValidationFailed(AppError):
     code = "validation_failed"
 
 
+# Installs one exception handler on the app covering AppError and all of its subclasses.
+# This lets services raise domain errors without knowing anything about HTTP responses.
 def register_error_handlers(app: FastAPI) -> None:
+    # Converts a raised AppError into the JSON envelope {"error": {"code", "message"}} with its status code.
+    # Details are only included when present, keeping the common error payload small.
     @app.exception_handler(AppError)
     async def _handle(_request: Request, exc: AppError):
         body = {"error": {"code": exc.code, "message": exc.message}}

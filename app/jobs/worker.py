@@ -22,6 +22,8 @@ from app.models.base import utcnow
 logger = logging.getLogger("ledgerly.worker")
 
 
+# Fetches up to `limit` queued jobs whose run_after has passed, oldest run_after first (id breaks ties).
+# The deterministic ordering makes each batch process work in the order it became due.
 def _due_jobs(session: Session, now: datetime, limit: int) -> list[Job]:
     stmt = (
         select(Job)
@@ -32,6 +34,9 @@ def _due_jobs(session: Session, now: datetime, limit: int) -> list[Job]:
     return list(session.scalars(stmt))
 
 
+# Runs one batch of due jobs, committing after each job so one failure does not undo the others.
+# On error it rolls back, reloads the job, restores the attempt count and records the error; the job is then
+# marked failed at job_max_attempts or rescheduled 5 minutes * attempts later. Returns done/failed/retried.
 def run_pending(session: Session, now: datetime | None = None, limit: int | None = None) -> dict:
     now = now or utcnow()
     stats = {"done": 0, "failed": 0, "retried": 0}
@@ -63,6 +68,8 @@ def run_pending(session: Session, now: datetime | None = None, limit: int | None
     return stats
 
 
+# CLI entry point: processes batches in a loop, sleeping --interval seconds between them.
+# --once runs a single batch and exits; each batch gets its own short-lived session.
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--once", action="store_true")

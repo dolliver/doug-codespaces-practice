@@ -11,6 +11,8 @@ from app.services.matter_service import get_matter
 MAX_HOURS_PER_ENTRY = 24
 
 
+# Picks the hourly rate for a user on a matter: the matter-specific override wins, otherwise the
+# user's default rate. Raises NotFound if the user is not in the firm.
 def resolve_rate(session: Session, firm_id: int, matter_id: int, user_id: int) -> float:
     """Matter-specific override first, then the user's default rate."""
     override = MatterRepository(session, firm_id).rate_override(matter_id, user_id)
@@ -25,6 +27,9 @@ def resolve_rate(session: Session, firm_id: int, matter_id: int, user_id: int) -
 BILLING_INCREMENT_HOURS = 0.1  # firms bill in 6-minute units
 
 
+# Rejects durations that are not in (0, MAX_HOURS_PER_ENTRY] and rounds the rest to the nearest
+# 0.1h billing unit using round(). The final round(..., 4) removes float noise from multiplying
+# units back into hours.
 def normalise_hours(hours: float) -> float:
     """Validate a duration and convert it to billing units."""
     if hours <= 0 or hours > MAX_HOURS_PER_ENTRY:
@@ -33,6 +38,9 @@ def normalise_hours(hours: float) -> float:
     return round(units * BILLING_INCREMENT_HOURS, 4)
 
 
+# Logs a time entry on an accessible matter, for data.user_id or else the current user.
+# Hours are normalised to billing units and the rate is resolved and stored on the entry now, so
+# later rate changes do not alter already logged time.
 def log_time(session: Session, current: CurrentUser, matter_id: int, data) -> TimeEntry:
     matter = get_matter(session, current, matter_id)
     user_id = data.user_id or current.id
@@ -52,11 +60,16 @@ def log_time(session: Session, current: CurrentUser, matter_id: int, data) -> Ti
     return entry
 
 
+# Lists a matter's time entries; get_matter runs first to enforce the matter access check.
+# Returns every entry for the matter, billed or not, scoped to the current firm.
 def list_time(session: Session, current: CurrentUser, matter_id: int) -> list[TimeEntry]:
     matter = get_matter(session, current, matter_id)
     return TimeEntryRepository(session, current.firm_id).list(matter_id=matter.id)
 
 
+# Partially updates a time entry after the matter access check. Entries already attached to an
+# invoice are locked (Conflict); changed hours are re-normalised, but the stored rate is not
+# re-resolved.
 def update_time(session: Session, current: CurrentUser, entry_id: int, data) -> TimeEntry:
     entry = TimeEntryRepository(session, current.firm_id).get(entry_id)
     if entry is None:
@@ -73,6 +86,8 @@ def update_time(session: Session, current: CurrentUser, entry_id: int, data) -> 
     return entry
 
 
+# Hard-deletes a firm-scoped time entry unless it is already billed (Conflict).
+# Note there is no get_matter access check on this path, unlike update_time.
 def delete_time(session: Session, current: CurrentUser, entry_id: int) -> None:
     entry = TimeEntryRepository(session, current.firm_id).get(entry_id)
     if entry is None:

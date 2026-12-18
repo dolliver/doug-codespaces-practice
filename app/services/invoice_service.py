@@ -20,6 +20,8 @@ from app.services.matter_service import get_matter
 PAYMENT_METHODS = {"card", "bank", "trust"}
 
 
+# Loads a firm-scoped invoice or raises NotFound. get_matter is called only for its access check,
+# so invoices on matters hidden from the user also surface as not found.
 def get_invoice(session: Session, current: CurrentUser, invoice_id: int) -> Invoice:
     invoice = InvoiceRepository(session, current.firm_id).get(invoice_id)
     if invoice is None:
@@ -28,11 +30,16 @@ def get_invoice(session: Session, current: CurrentUser, invoice_id: int) -> Invo
     return invoice
 
 
+# Lists the invoices of one matter after get_matter has verified the user may see that matter.
+# All statuses (draft, issued, paid, void) are returned; there is no pagination.
 def list_invoices(session: Session, current: CurrentUser, matter_id: int) -> list[Invoice]:
     matter = get_matter(session, current, matter_id)
     return InvoiceRepository(session, current.firm_id).list(matter_id=matter.id)
 
 
+# Owner/lawyer only. Collects the matter's unbilled time entries and expenses into a new DRAFT invoice
+# with one line each, then flushes so the lines are loaded before totals are computed.
+# Refuses with ValidationFailed when there is nothing to bill.
 def create_draft(session: Session, current: CurrentUser, matter_id: int) -> Invoice:
     """Build a draft invoice from the matter's unbilled time and expenses."""
     require_role(current, Role.OWNER, Role.LAWYER)
@@ -58,6 +65,8 @@ def create_draft(session: Session, current: CurrentUser, matter_id: int) -> Invo
     return invoice
 
 
+# Maps a time entry to an invoice line: quantity is hours, unit price is the entry's stored rate and
+# amount is their product. source_id keeps the link back to the entry so it can be marked billed.
 def _line_for_time(invoice: Invoice, entry: TimeEntry) -> InvoiceLine:
     return InvoiceLine(
         firm_id=invoice.firm_id,
@@ -71,6 +80,8 @@ def _line_for_time(invoice: Invoice, entry: TimeEntry) -> InvoiceLine:
     )
 
 
+# Maps an expense to an invoice line with quantity 1 at the expense amount.
+# source_id points back to the expense so issue/void can flag or release it.
 def _line_for_expense(invoice: Invoice, expense: Expense) -> InvoiceLine:
     return InvoiceLine(
         firm_id=invoice.firm_id,
@@ -84,6 +95,8 @@ def _line_for_expense(invoice: Invoice, expense: Expense) -> InvoiceLine:
     )
 
 
+# Sums the line amounts into subtotal, applies the configured sales tax rate and sets the total.
+# Plain float arithmetic with no rounding; kept in one place so totals are derived, not typed.
 def _recalculate_totals(invoice: Invoice) -> None:
     subtotal = 0.0
     for line in invoice.lines:
@@ -93,6 +106,9 @@ def _recalculate_totals(invoice: Invoice) -> None:
     invoice.total = invoice.subtotal + invoice.tax
 
 
+# Owner/lawyer only. Turns a DRAFT into an ISSUED invoice: assigns the next prefixed number, sets issue
+# and due dates from the firm's payment terms, marks the source time/expenses as billed and queues the
+# first reminder job for 09:00 UTC after the due date. Non-drafts are rejected with Conflict.
 def issue(session: Session, current: CurrentUser, invoice_id: int) -> Invoice:
     require_role(current, Role.OWNER, Role.LAWYER)
     invoice = get_invoice(session, current, invoice_id)
@@ -121,6 +137,8 @@ def issue(session: Session, current: CurrentUser, invoice_id: int) -> Invoice:
     return invoice
 
 
+# Stamps invoice_id on every time entry or expense behind the invoice's lines, which is what
+# removes them from the 'unbilled' queries. Missing sources are skipped silently.
 def _mark_sources_billed(session: Session, invoice: Invoice) -> None:
     time_repo = TimeEntryRepository(session, invoice.firm_id)
     expense_repo = ExpenseRepository(session, invoice.firm_id)
@@ -130,6 +148,9 @@ def _mark_sources_billed(session: Session, invoice: Invoice) -> None:
             source.invoice_id = invoice.id
 
 
+# Owner only. Voids a draft or issued invoice (paid, partially paid and already void ones are refused)
+# and clears invoice_id on its source entries so that work becomes billable again. The reason is kept
+# in the audit event.
 def void(session: Session, current: CurrentUser, invoice_id: int, reason: str) -> Invoice:
     require_role(current, Role.OWNER)
     invoice = get_invoice(session, current, invoice_id)
@@ -146,6 +167,9 @@ def void(session: Session, current: CurrentUser, invoice_id: int, reason: str) -
     return invoice
 
 
+# Records a payment against an issued or partially paid invoice after validating method, positive
+# amount and that it does not exceed the balance (0.005 tolerance for float noise). Trust payments
+# need owner/lawyer and move client trust money in the same transaction; status is then updated.
 def record_payment(session: Session, current: CurrentUser, invoice_id: int, data) -> Payment:
     invoice = get_invoice(session, current, invoice_id)
     if invoice.status not in (InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID):

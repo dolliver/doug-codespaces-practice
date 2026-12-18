@@ -7,6 +7,9 @@ from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging, install_request_logging
 
 
+# Application factory: configures logging, builds the FastAPI app, installs error handlers and request
+# logging, then mounts every API module's router. Kept as a function so a fresh app can be built on
+# demand instead of only existing as an import side effect.
 def create_app() -> FastAPI:
     configure_logging()
     app = FastAPI(title="Ledgerly", version="0.9.0")

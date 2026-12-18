@@ -21,11 +21,16 @@ class InsufficientFunds(Conflict):
     code = "insufficient_funds"
 
 
+# Shared guard that raises ValidationFailed for zero or negative amounts. Ledger rows store a positive
+# amount and the transaction kind carries the direction, so every entry point validates this first.
 def _positive(amount: float) -> None:
     if amount <= 0:
         raise ValidationFailed("amount must be positive")
 
 
+# Adds a DEPOSIT transaction to a client's trust ledger after checking the amount and that the client
+# exists in the firm. Audited and committed, then returns the client's new trust balance.
+# No role check is applied here.
 def deposit(session: Session, current: CurrentUser, client_id: int, amount: float, memo: str = "",
             matter_id: int | None = None) -> float:
     _positive(amount)
@@ -44,6 +49,9 @@ def deposit(session: Session, current: CurrentUser, client_id: int, amount: floa
     return repo.client_balance(client_id)
 
 
+# Owner/lawyer only. Adds a WITHDRAWAL transaction and returns the client's balance afterwards.
+# The funds check compares the amount with the firm-wide trust balance (repo.firm_balance), not the
+# individual client's balance; the client is not looked up and no audit event is recorded.
 def withdraw(session: Session, current: CurrentUser, client_id: int, amount: float, memo: str = "",
              matter_id: int | None = None) -> float:
     require_role(current, Role.OWNER, Role.LAWYER)
@@ -61,6 +69,9 @@ def withdraw(session: Session, current: CurrentUser, client_id: int, amount: flo
     return repo.client_balance(client_id)
 
 
+# Adds a TRANSFER transaction moving client trust money to an invoice, refusing with
+# InsufficientFunds if that client's own balance is too low. Deliberately does not commit so
+# invoice_service.record_payment can save the payment atomically with it.
 def transfer_to_invoice(session: Session, current: CurrentUser, invoice: Invoice, amount: float) -> TrustTransaction:
     """Move money from the client's trust balance to pay an invoice.
 
@@ -82,10 +93,15 @@ def transfer_to_invoice(session: Session, current: CurrentUser, invoice: Invoice
     return tx
 
 
+# Thin wrapper returning a client's current trust balance from the firm-scoped repository.
+# It does not check that the client exists.
 def client_balance(session: Session, current: CurrentUser, client_id: int) -> float:
     return TrustRepository(session, current.firm_id).client_balance(client_id)
 
 
+# Returns the client's trust transactions as dicts with a running balance, accumulated from each
+# transaction's signed_amount in the order the repository returns them. Raises NotFound for unknown
+# clients.
 def ledger(session: Session, current: CurrentUser, client_id: int) -> list[dict]:
     if ClientRepository(session, current.firm_id).get(client_id) is None:
         raise NotFound("client not found")

@@ -56,6 +56,8 @@ COURT_HOLIDAYS: dict[str, set[date]] = {
 }
 
 
+# Returns the set of court holidays for a jurisdiction code from the static COURT_HOLIDAYS table.
+# Raises ValueError for unknown codes so an unsupported jurisdiction fails loudly instead of having no holidays.
 def holidays_for(jurisdiction: str) -> set[date]:
     try:
         return COURT_HOLIDAYS[jurisdiction]
