@@ -80,3 +80,21 @@ def test_search_by_client_name(client):
 
 def test_search_is_firm_scoped(client):
     assert client.get("/matters/search?q=murphy", headers=headers(US_FIRM)).json() == []
+
+
+def test_negative_matter_rate_rejected(client):
+    # Issue 17: a typo like -250 must not become a matter rate (it would bill negative time lines).
+    r = client.put("/matters/1/rates", json={"user_id": SAM_LAWYER, "rate": -250}, headers=headers(US_FIRM))
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "validation_failed"
+    entry = client.post(
+        "/matters/1/time-entries",
+        json={"user_id": SAM_LAWYER, "worked_on": "2026-03-02", "hours": 1},
+        headers=headers(US_FIRM),
+    )
+    assert entry.json()["rate"] >= 0
+
+
+def test_zero_matter_rate_allowed(client):
+    r = client.put("/matters/1/rates", json={"user_id": SAM_LAWYER, "rate": 0}, headers=headers(US_FIRM))
+    assert r.status_code == 200

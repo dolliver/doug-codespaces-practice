@@ -127,6 +127,8 @@ def set_access(session: Session, current: CurrentUser, matter_id: int, user_id: 
 
 def set_rate(session: Session, current: CurrentUser, matter_id: int, user_id: int, rate: float) -> MatterRate:
     require_role(current, Role.OWNER, Role.LAWYER)
+    if rate < 0:
+        raise ValidationFailed("rate must not be negative")
     matter = get_matter(session, current, matter_id)
     if UserRepository(session, current.firm_id).get(user_id) is None:
         raise NotFound("user not found")
