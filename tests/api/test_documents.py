@@ -1,6 +1,6 @@
 from sqlalchemy import func, select
 
-from app.models import DocumentVersion, Matter
+from app.models import AuditEvent, DocumentVersion, Matter
 from tests.conftest import AOIFE_OWNER_IE, DANA_OWNER, IE_FIRM, MURPHY_MATTER_IE, US_FIRM, headers
 from tests.factories import make_document
 
@@ -61,6 +61,8 @@ def test_other_firm_cannot_add_version(client, session):
     r = client.post(f"/documents/{doc.id}/versions", json={"size_bytes": 1}, headers=headers(US_FIRM, DANA_OWNER))
     assert r.status_code == 404
     assert _version_count(session, doc.id) == 1
+    added = select(func.count()).select_from(AuditEvent).where(AuditEvent.action == "document.version_added")
+    assert session.scalar(added) == 0
 
 
 def test_owning_firm_still_reads_and_versions_its_document(client, session):
