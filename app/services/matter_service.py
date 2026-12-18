@@ -16,6 +16,8 @@ from app.repositories.matters import MatterRepository
 from app.services import audit_service
 
 
+# Central access gate used by most services: loads a firm-scoped matter and applies can_access_matter.
+# Missing and forbidden both raise NotFound so the existence of restricted matters is not leaked.
 def get_matter(session: Session, current: CurrentUser, matter_id: int) -> Matter:
     """Load a matter the current user may see, or raise NotFound."""
     matter = MatterRepository(session, current.firm_id).get(matter_id)
@@ -24,6 +26,9 @@ def get_matter(session: Session, current: CurrentUser, matter_id: int) -> Matter
     return matter
 
 
+# Opens a new matter after checking that the client, and the responsible lawyer if given, exist in
+# the same firm (the repositories are firm-scoped). opened_on is set to today and the creation
+# is audited.
 def create_matter(session: Session, current: CurrentUser, data) -> Matter:
     if ClientRepository(session, current.firm_id).get(data.client_id) is None:
         raise NotFound("client not found")
@@ -46,6 +51,9 @@ def create_matter(session: Session, current: CurrentUser, data) -> Matter:
     return matter
 
 
+# Partially updates an accessible matter. Transitioning to CLOSED is blocked while unbilled hours
+# remain, and stamps closed_on with today; then all sent fields are copied on and the changed
+# field names are audited.
 def update_matter(session: Session, current: CurrentUser, matter_id: int, data) -> Matter:
     matter = get_matter(session, current, matter_id)
     changes = data.model_dump(exclude_unset=True)
@@ -63,6 +71,9 @@ def update_matter(session: Session, current: CurrentUser, matter_id: int, data) 
     return matter
 
 
+# Paginated list of the matters visible to the user (visible_matters_filter), optionally narrowed
+# by status and client. Ordered by id for stable paging; each row is shaped by matter_summary,
+# which queries unbilled hours per matter.
 def list_matters(
     session: Session,
     current: CurrentUser,
@@ -80,6 +91,9 @@ def list_matters(
     return paginate(session, stmt, params, lambda m: matter_summary(m, time_repo))
 
 
+# Case-insensitive substring search over matter title and client name for the global search box,
+# newest matters first and capped at `limit`. It filters by firm through the repository query
+# only; the per-user visibility filter used by list_matters is not applied here.
 def search_matters(session: Session, current: CurrentUser, q: str, limit: int = 20) -> list[dict]:
     """Quick search by matter title or client name (used by the global search box)."""
     from app.models import Client
@@ -99,6 +113,8 @@ def search_matters(session: Session, current: CurrentUser, q: str, limit: int = 
     ]
 
 
+# Builds the list-row dict for a matter, including client name, responsible lawyer name (if any)
+# and unbilled hours. The time repository is passed in so list_matters can reuse a single instance.
 def matter_summary(matter: Matter, time_repo: TimeEntryRepository) -> dict:
     return {
         "id": matter.id,
@@ -113,6 +129,8 @@ def matter_summary(matter: Matter, time_repo: TimeEntryRepository) -> dict:
     }
 
 
+# Owner/lawyer only. Sets or clears (mode=None) a user's access mode on a matter after verifying the
+# user belongs to the firm. The new mode is written to the audit trail and committed.
 def set_access(session: Session, current: CurrentUser, matter_id: int, user_id: int, mode: AccessMode | None):
     require_role(current, Role.OWNER, Role.LAWYER)
     matter = get_matter(session, current, matter_id)
@@ -125,6 +143,9 @@ def set_access(session: Session, current: CurrentUser, matter_id: int, user_id: 
     session.commit()
 
 
+# Owner/lawyer only. Upserts the per-matter billing rate override for a user: creates the MatterRate
+# row if none exists, otherwise updates it. This override is what time_service.resolve_rate prefers
+# over the user's default rate.
 def set_rate(session: Session, current: CurrentUser, matter_id: int, user_id: int, rate: float) -> MatterRate:
     require_role(current, Role.OWNER, Role.LAWYER)
     matter = get_matter(session, current, matter_id)

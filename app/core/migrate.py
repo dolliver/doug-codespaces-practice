@@ -19,6 +19,8 @@ VERSIONS_DIR = Path(__file__).resolve().parents[2] / "migrations" / "versions"
 logger = logging.getLogger("ledgerly.migrate")
 
 
+# Imports every migration file in migrations/versions whose name starts with a digit, in sorted filename order.
+# Files are loaded by path because the versions directory is not an importable package name.
 def _load_versions():
     modules = []
     for path in sorted(VERSIONS_DIR.glob("[0-9]*.py")):
@@ -29,6 +31,8 @@ def _load_versions():
     return modules
 
 
+# Applies all not-yet-recorded migrations inside a single transaction and returns the revisions applied now.
+# Applied revisions are tracked in the schema_version table (created on demand), so reruns are no-ops.
 def migrate(engine: Engine = default_engine) -> list[str]:
     applied_now = []
     with engine.begin() as conn:

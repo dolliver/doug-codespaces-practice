@@ -27,11 +27,16 @@ class CurrentUser:
     role: Role
     name: str
 
+    # Convenience flag telling callers whether this user holds the OWNER role.
+    # Exposed as a property so permission checks read naturally (current.is_owner).
     @property
     def is_owner(self) -> bool:
         return self.role == Role.OWNER
 
 
+# FastAPI dependency that resolves the acting user from the gateway-supplied X-Firm-Id / X-User-Id headers.
+# Without X-User-Id (firm API key integrations) it falls back to the firm's lowest-id active owner.
+# Raises Unauthorized when the firm is unknown or no matching active user exists in that firm.
 def get_current_user(
     x_firm_id: int = Header(...),
     x_user_id: int | None = Header(None),

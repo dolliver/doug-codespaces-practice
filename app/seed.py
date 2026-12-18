@@ -25,6 +25,9 @@ from app.models.user import Role
 from app.rules.deadline_rules import RULES, compute_due_date
 
 
+# Inserts the base demo data: three firms (US, IE, ES), their users, clients and one or more matters each.
+# Uses fixed ids and flushes after each group so later rows can reference earlier ones by foreign key.
+# Does not commit; the caller decides when to commit.
 def seed(session: Session) -> None:
     session.add_all(
         [
@@ -69,6 +72,9 @@ def seed(session: Session) -> None:
     session.flush()
 
 
+# Adds sample activity on top of seed(): time entries, a trust deposit, documents with versions,
+# and a hearing with a deadline derived from the PRETRIAL-BRIEF rule via compute_due_date.
+# Flushes midway because versions and the deadline need the generated document/event ids.
 def seed_demo_activity(session: Session) -> None:
     """Extra rows so the API has something to show when run locally."""
     today = date.today()

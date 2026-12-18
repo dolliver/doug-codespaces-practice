@@ -8,6 +8,8 @@ import os
 from dataclasses import dataclass, field
 
 
+# Reads a setting from the environment under the LEDGERLY_ prefix, falling back to the given default.
+# Centralises the prefix so the Settings fields below only name the short key.
 def _env(name: str, default: str) -> str:
     return os.environ.get(f"LEDGERLY_{name}", default)
 

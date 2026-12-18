@@ -7,11 +7,16 @@ from app.i18n.formatting import format_date, format_hours, format_money
 from app.models import Client, Firm, Invoice, Matter
 
 
+# Renders an invoice as plain text lines (header, bill-to, line items, totals) for the PDF service.
+# Labels, dates, hours and money are localised with the firm's locale; drafts (no number yet) get a
+# draft marker in the title, and paid/balance rows appear only once something has been paid.
 def render_text(session: Session, firm: Firm, invoice: Invoice) -> str:
     matter = session.get(Matter, invoice.matter_id)
     client = session.get(Client, matter.client_id)
     loc = firm.locale
 
+    # Small closure that formats an amount in the invoice's currency and the firm's locale, so the many
+    # money columns below do not have to repeat those two arguments.
     def money(x: float) -> str:
         return format_money(x, invoice.currency, loc)
 

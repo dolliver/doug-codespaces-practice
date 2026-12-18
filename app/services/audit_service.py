@@ -6,6 +6,9 @@ from app.core.auth import CurrentUser
 from app.models import AuditEvent
 
 
+# Builds an AuditEvent for the acting user's firm and adds it to the session without committing.
+# Left uncommitted on purpose so the audit row lands in the same transaction as the change it describes;
+# any extra keyword arguments are stored verbatim as the event's details.
 def record(
     session: Session,
     current: CurrentUser,

@@ -5,10 +5,14 @@ from datetime import date, timedelta
 from app.rules.holidays import holidays_for
 
 
+# True when the date is Monday-Friday and not a court holiday in the given jurisdiction.
+# This is the base predicate the other business-day helpers are built on.
 def is_business_day(d: date, jurisdiction: str = "US-FED") -> bool:
     return d.weekday() < 5 and d not in holidays_for(jurisdiction)
 
 
+# Rolls a date forward to the first business day on or after it.
+# Used to move a deadline that lands on a weekend or holiday to the next day the court is open.
 def next_business_day(d: date, jurisdiction: str = "US-FED") -> date:
     """`d` itself if it is a business day, otherwise the next one."""
     while not is_business_day(d, jurisdiction):
@@ -16,6 +20,9 @@ def next_business_day(d: date, jurisdiction: str = "US-FED") -> date:
     return d
 
 
+# Walks forward from `start`, counting weekdays until `days` have been counted, and returns the resulting date.
+# As written it counts starting with `start` itself and only checks weekdays; the jurisdiction's holidays
+# are not consulted here.
 def add_business_days(start: date, days: int, jurisdiction: str = "US-FED") -> date:
     """The date `days` court days after `start` (the trigger date)."""
     current = start
@@ -27,6 +34,8 @@ def add_business_days(start: date, days: int, jurisdiction: str = "US-FED") -> d
     return current
 
 
+# Walks backwards from `end`, counting only business days (weekday and non-holiday) until `days` are counted.
+# Used for deadlines that fall a number of court days before a trigger such as a hearing.
 def subtract_business_days(end: date, days: int, jurisdiction: str = "US-FED") -> date:
     """The date `days` court days before `end`."""
     current = end

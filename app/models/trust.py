@@ -27,6 +27,8 @@ class TrustTransaction(FirmScopedMixin, TimestampMixin, Base):
     invoice_id: Mapped[int | None] = mapped_column(ForeignKey("invoice.id"))
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"))
 
+    # Ledger amounts are stored positive; this returns the amount with its sign for balance sums.
+    # Only deposits count as positive: withdrawals and transfers both reduce the client's trust balance.
     @property
     def signed_amount(self) -> float:
         return self.amount if self.kind == TrustKind.DEPOSIT else -self.amount

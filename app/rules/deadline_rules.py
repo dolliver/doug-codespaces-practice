@@ -42,6 +42,8 @@ RULES: dict[str, DeadlineRule] = {
 }
 
 
+# Looks up a rule by its code in RULES.
+# Translates the KeyError into a ValueError with a clear message so callers can report an unknown rule code.
 def get_rule(code: str) -> DeadlineRule:
     try:
         return RULES[code]
@@ -49,10 +51,15 @@ def get_rule(code: str) -> DeadlineRule:
         raise ValueError(f"unknown deadline rule: {code}") from exc
 
 
+# Lists the rules that auto-apply to a calendar event of the given kind in the given jurisdiction.
+# Rules with no applies_to_event_kinds never match here; they are only applied explicitly.
 def rules_for_event(kind: str, jurisdiction: str) -> list[DeadlineRule]:
     return [r for r in RULES.values() if kind in r.applies_to_event_kinds and jurisdiction in r.jurisdictions]
 
 
+# Turns a trigger date into a due date for a rule, rejecting jurisdictions the rule does not cover.
+# Court-day rules delegate to the business-day add/subtract helpers; calendar-day rules shift by plain days
+# and then roll forward (after) or backward (before) until the result is a business day.
 def compute_due_date(rule: DeadlineRule, trigger: date, jurisdiction: str) -> date:
     if jurisdiction not in rule.jurisdictions:
         raise ValueError(f"rule {rule.code} does not apply in {jurisdiction}")

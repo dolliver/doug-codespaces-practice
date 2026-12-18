@@ -61,6 +61,8 @@ class Invoice(FirmScopedMixin, TimestampMixin, Base):
     lines: Mapped[list["InvoiceLine"]] = relationship(back_populates="invoice", order_by="InvoiceLine.id")
     payments: Mapped[list["Payment"]] = relationship(back_populates="invoice", order_by="Payment.id")
 
+    # What the client still owes on this invoice: total minus payments recorded so far.
+    # Computed on the fly from total and amount_paid so it is never stored and cannot drift from them.
     @property
     def balance_due(self) -> float:
         return self.total - self.amount_paid

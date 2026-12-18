@@ -10,6 +10,8 @@ from tests.factories import make_matter, make_time
 FAR_FUTURE = datetime(2100, 1, 1, tzinfo=timezone.utc)
 
 
+# Helper: issues an invoice for a new matter, then moves its due date 10 days into the past.
+# Reminder jobs only act on overdue invoices, so the tests need one without waiting for real time.
 def _overdue_invoice(session):
     owner = as_user(session, DANA_OWNER)
     m = make_matter(session, US_FIRM, 1)
@@ -21,6 +23,8 @@ def _overdue_invoice(session):
     return inv
 
 
+# Runs the worker and checks a reminder notification went to the client and step 1 was queued.
+# Reminders escalate in steps, each run scheduling the next.
 def test_reminder_creates_notification_and_next_step(session):
     inv = _overdue_invoice(session)
     stats = run_pending(session, now=FAR_FUTURE)
@@ -32,6 +36,8 @@ def test_reminder_creates_notification_and_next_step(session):
     assert steps == [0, 1]
 
 
+# Marks the invoice paid before running the worker and expects no notification.
+# Clients must not be chased for invoices they have already paid.
 def test_paid_invoice_gets_no_reminder(session):
     inv = _overdue_invoice(session)
     inv.status = "paid"
@@ -40,6 +46,8 @@ def test_paid_invoice_gets_no_reminder(session):
     assert session.query(Notification).count() == 0
 
 
+# Queues a job with no handler and runs the worker three times; expects status failed after 3 attempts.
+# Bad jobs must stop retrying eventually instead of looping forever.
 def test_unknown_job_kind_fails_after_max_attempts(session):
     job = enqueue(session, firm_id=US_FIRM, kind="does_not_exist", payload={})
     session.commit()

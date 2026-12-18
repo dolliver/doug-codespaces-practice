@@ -19,7 +19,11 @@ logger = logging.getLogger("ledgerly.jobs")
 HANDLERS: dict[str, Callable[[Session, Job], None]] = {}
 
 
+# Decorator factory that registers a function as the handler for a job kind in the HANDLERS table.
+# The worker dispatches on job.kind through that table, so adding a job type is just decorating a function.
 def handler(kind: str):
+    # The actual decorator: stores fn under the captured kind and returns it unchanged.
+    # Returning fn keeps the handler importable and callable directly, e.g. from tests.
     def register(fn):
         HANDLERS[kind] = fn
         return fn
@@ -27,6 +31,9 @@ def handler(kind: str):
     return register
 
 
+# Creates a reminder Notification for an invoice that is still issued or partially paid, in the firm's locale.
+# Silently skips missing/settled invoices and clients without an email, then schedules the next reminder step
+# (due date plus the configured offset, 09:00 UTC) until the reminder_days_after_due list is exhausted.
 @handler("invoice_reminder")
 def send_invoice_reminder(session: Session, job: Job) -> None:
     invoice = session.get(Invoice, job.payload["invoice_id"])
@@ -72,6 +79,9 @@ def send_invoice_reminder(session: Session, job: Job) -> None:
         )
 
 
+# Recomputes every open deadline of the job's firm, optionally limited to one calendar event via the payload.
+# The work is delegated to deadline_service.recalculate using the event start as trigger; changes are counted
+# only for logging.
 @handler("recalculate_deadlines")
 def recalculate_deadlines(session: Session, job: Job) -> None:
     """Recompute open deadlines, e.g. after a holiday calendar update."""
@@ -86,10 +96,14 @@ def recalculate_deadlines(session: Session, job: Job) -> None:
     logger.info("recalculated deadlines firm=%s changed=%s", job.firm_id, changed)
 
 
+# Handler that does nothing and therefore always succeeds.
+# Gives the queue/worker a harmless job kind to exercise the dispatch path.
 @handler("noop")
 def noop(session: Session, job: Job) -> None:
     return None
 
 
+# Returns the current local date.
+# Wrapped in a function so callers have a single seam to replace when a fixed date is needed.
 def today() -> date:
     return date.today()
