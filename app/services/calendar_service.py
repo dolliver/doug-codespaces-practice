@@ -43,9 +43,13 @@ def get_event(session: Session, current: CurrentUser, event_id: int) -> Calendar
 def update_event(session: Session, current: CurrentUser, event_id: int, data) -> CalendarEvent:
     event = get_event(session, current, event_id)
     changes = data.model_dump(exclude_unset=True)
+    old_starts_on = event.starts_on
     for field, value in changes.items():
         setattr(event, field, value)
     audit_service.record(session, current, "event.updated", "calendar_event", event.id, fields=sorted(changes))
+    if event.starts_on is not None and event.starts_on != old_starts_on:
+        # Deadlines derived from the event follow it, in the same transaction as the move.
+        deadline_service.recalculate_for_event(session, current, event)
     session.commit()
     session.refresh(event)
     return event

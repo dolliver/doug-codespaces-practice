@@ -74,6 +74,32 @@ def recalculate(session: Session, deadline: Deadline, trigger_date: date | None 
     return changed
 
 
+def recalculate_for_event(session: Session, current: CurrentUser, event: CalendarEvent) -> list[Deadline]:
+    """Move the open deadlines derived from an event to its current date.
+
+    Completed deadlines are history and stay as they are. The caller commits.
+    Returns the deadlines whose due date changed.
+    """
+    changed = []
+    for deadline in DeadlineRepository(session, current.firm_id).for_event(event.id):
+        if deadline.status != "open":
+            continue
+        old_due = deadline.due_on
+        if recalculate(session, deadline, event.starts_on):
+            audit_service.record(
+                session,
+                current,
+                "deadline.recalculated",
+                "deadline",
+                deadline.id,
+                event_id=event.id,
+                old_due_on=old_due.isoformat(),
+                new_due_on=deadline.due_on.isoformat(),
+            )
+            changed.append(deadline)
+    return changed
+
+
 def upcoming(session: Session, current: CurrentUser, days: int = 14) -> list[Deadline]:
     today = date.today()
     return DeadlineRepository(session, current.firm_id).open_between(today, today + timedelta(days=days))
