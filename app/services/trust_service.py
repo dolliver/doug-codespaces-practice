@@ -49,8 +49,9 @@ def withdraw(session: Session, current: CurrentUser, client_id: int, amount: flo
     require_role(current, Role.OWNER, Role.LAWYER)
     _positive(amount)
     repo = TrustRepository(session, current.firm_id)
-    if repo.firm_balance() < amount:
-        raise InsufficientFunds("not enough money in trust")
+    # Trust money belongs to each client: a withdrawal may only use this client's own balance.
+    if repo.client_balance(client_id) < amount:
+        raise InsufficientFunds("client trust balance is too low")
     repo.add(
         TrustTransaction(
             client_id=client_id, matter_id=matter_id, kind=TrustKind.WITHDRAWAL, amount=amount, memo=memo,
