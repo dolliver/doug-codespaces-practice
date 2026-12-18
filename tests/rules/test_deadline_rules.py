@@ -12,6 +12,16 @@ def test_calendar_rule_rolls_forward_past_weekend():
     assert compute_due_date(get_rule("ANSWER"), date(2026, 3, 7), "US-FED") == date(2026, 3, 30)
 
 
+# Computes the court-day RESPONSE rule (10 court days after) from Fri 18 Dec 2026 (issue #3).
+# This is the date stored on a Deadline row; it must skip Christmas, New Year and weekends.
+@pytest.mark.parametrize(
+    ("jurisdiction", "expected"),
+    [("US-FED", date(2027, 1, 5)), ("IE", date(2027, 1, 6))],
+)
+def test_court_rule_after_trigger_skips_holidays(jurisdiction, expected):
+    assert compute_due_date(get_rule("RESPONSE"), date(2026, 12, 18), jurisdiction) == expected
+
+
 # Expects a ValueError when the ANSWER rule is applied in IE.
 # Rules are tied to jurisdictions; a US rule must not be used for an Irish matter.
 def test_rule_not_valid_in_jurisdiction():
