@@ -32,6 +32,7 @@ class Settings:
     # Jobs
     job_max_attempts: int = 3
     job_batch_size: int = 50
+    job_running_timeout_minutes: int = 15  # a claim older than this is treated as abandoned
 
     # Deadlines
     default_jurisdiction: str = "US-FED"

@@ -67,7 +67,8 @@ hearing). Creating a hearing creates its deadlines
 
 `job` table + `app/jobs/worker.py`. Handlers register with `@handler("kind")`
 in `app/jobs/handlers.py`. Failed jobs retry with backoff up to
-`job_max_attempts`. Current jobs: `invoice_reminder`, `recalculate_deadlines`.
+`job_max_attempts`. A worker claims a job (`queued` -> `running`) before running it; a job still
+`running` after `job_running_timeout_minutes` is put back in the queue. Current jobs: `invoice_reminder`, `recalculate_deadlines`.
 Reminders are written to the `notification` outbox; a separate mailer sends them.
 
 ## Migrations

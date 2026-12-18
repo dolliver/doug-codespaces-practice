@@ -33,8 +33,13 @@ def _due_jobs(session: Session, now: datetime, limit: int) -> list[Job]:
 
 
 def _claim(session: Session, job: Job) -> bool:
-    """Atomically move a job from queued to running; False if another worker got it first."""
-    result = session.execute(update(Job).where(Job.id == job.id, Job.status == "queued").values(status="running"))
+    """Atomically move a job from queued to running; False if another worker got it first.
+
+    The attempt is counted here, in the same statement, so a run that never finishes still counts.
+    """
+    result = session.execute(
+        update(Job).where(Job.id == job.id, Job.status == "queued").values(status="running", attempts=Job.attempts + 1)
+    )
     session.commit()
     if result.rowcount == 0:
         return False
@@ -42,15 +47,40 @@ def _claim(session: Session, job: Job) -> bool:
     return True
 
 
+def _recover_stale(session: Session) -> int:
+    """Release jobs left in `running` by a worker that stopped before finishing them.
+
+    A claim sets `updated_at`, so a job still `running` after the timeout has no live worker.
+    Its handler's writes were never committed, so running it again repeats nothing. Uses the
+    real clock (not the caller's `now`) because `updated_at` is written with the real clock.
+    Each UPDATE is conditional on the row still being stale, so concurrent workers are safe.
+    """
+    cutoff = utcnow() - timedelta(minutes=settings.job_running_timeout_minutes)
+    stale = update(Job).where(Job.status == "running", Job.updated_at < cutoff)
+    error = f"worker stopped mid-job; no result after {settings.job_running_timeout_minutes} minutes"
+    in_sql = {"synchronize_session": False}  # the WHERE is decided by the database, never from loaded objects
+    failed = session.execute(
+        stale.where(Job.attempts >= settings.job_max_attempts).values(status="failed", last_error=error),
+        execution_options=in_sql,
+    )
+    requeued = session.execute(stale.values(status="queued", last_error=error), execution_options=in_sql)
+    session.commit()
+    session.expire_all()
+    if failed.rowcount or requeued.rowcount:
+        logger.warning(
+            "stale running jobs: %s re-queued, %s failed (out of attempts)", requeued.rowcount, failed.rowcount
+        )
+    return requeued.rowcount
+
+
 def run_pending(session: Session, now: datetime | None = None, limit: int | None = None) -> dict:
     now = now or utcnow()
     stats = {"done": 0, "failed": 0, "retried": 0}
+    _recover_stale(session)
     for job in _due_jobs(session, now, limit or settings.job_batch_size):
         if not _claim(session, job):
             continue
         fn = HANDLERS.get(job.kind)
-        job.attempts += 1
-        attempts = job.attempts
         try:
             if fn is None:
                 raise RuntimeError(f"no handler for {job.kind}")
@@ -62,7 +92,6 @@ def run_pending(session: Session, now: datetime | None = None, limit: int | None
         except Exception as exc:  # noqa: BLE001
             session.rollback()
             job = session.get(Job, job.id)
-            job.attempts = attempts
             job.last_error = "".join(traceback.format_exception_only(exc)).strip()
             if job.attempts >= settings.job_max_attempts:
                 job.status = "failed"
