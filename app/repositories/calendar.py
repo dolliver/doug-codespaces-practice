@@ -1,4 +1,7 @@
+from collections.abc import Iterable
 from datetime import date
+
+from sqlalchemy import Select
 
 from app.models import CalendarEvent, Deadline
 from app.repositories.base import FirmRepository
@@ -12,14 +15,13 @@ class DeadlineRepository(FirmRepository[Deadline]):
     model = Deadline
 
     # Open deadlines of this firm due within [start, end] inclusive, soonest first.
-    # Supports agenda-style views of upcoming deadlines over a date window.
-    def open_between(self, start: date, end: date) -> list[Deadline]:
-        stmt = (
-            self.query()
-            .where(Deadline.status == "open", Deadline.due_on >= start, Deadline.due_on <= end)
-            .order_by(Deadline.due_on, Deadline.id)
-        )
-        return list(self.session.scalars(stmt))
+    # Supports agenda-style views of upcoming deadlines over a date window. When matter_ids is given
+    # (a list or a SELECT of matter ids), only deadlines of those matters are returned.
+    def open_between(self, start: date, end: date, matter_ids: Iterable[int] | Select | None = None) -> list[Deadline]:
+        stmt = self.query().where(Deadline.status == "open", Deadline.due_on >= start, Deadline.due_on <= end)
+        if matter_ids is not None:
+            stmt = stmt.where(Deadline.matter_id.in_(matter_ids))
+        return list(self.session.scalars(stmt.order_by(Deadline.due_on, Deadline.id)))
 
     # All of this firm's deadlines linked to one calendar event, regardless of status.
     # Lets callers find the deadlines derived from an event, e.g. when the event changes.
