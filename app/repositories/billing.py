@@ -26,6 +26,22 @@ class TimeEntryRepository(FirmRepository[TimeEntry]):
             )
         )
 
+    def unbilled_hours_by_matter(self, matter_ids: list[int]) -> dict[int, float]:
+        """Unbilled billable hours for many matters in one grouped query; matters with none are absent."""
+        if not matter_ids:
+            return {}
+        rows = self.session.execute(
+            select(TimeEntry.matter_id, func.sum(TimeEntry.hours))
+            .where(
+                TimeEntry.firm_id == self.firm_id,
+                TimeEntry.matter_id.in_(matter_ids),
+                TimeEntry.billable.is_(True),
+                TimeEntry.invoice_id.is_(None),
+            )
+            .group_by(TimeEntry.matter_id)
+        )
+        return {matter_id: hours for matter_id, hours in rows}
+
 
 class ExpenseRepository(FirmRepository[Expense]):
     model = Expense

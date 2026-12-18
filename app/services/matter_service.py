@@ -1,7 +1,7 @@
 from datetime import date
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.auth import CurrentUser
 from app.core.errors import NotFound, ValidationFailed
@@ -75,9 +75,12 @@ def list_matters(
         stmt = stmt.where(Matter.status == status)
     if client_id is not None:
         stmt = stmt.where(Matter.client_id == client_id)
-    stmt = stmt.order_by(Matter.id)
-    time_repo = TimeEntryRepository(session, current.firm_id)
-    return paginate(session, stmt, params, lambda m: matter_summary(m, time_repo))
+    # Load client and lawyer for the whole page up front instead of one lazy load per row (issue 11).
+    stmt = stmt.order_by(Matter.id).options(selectinload(Matter.client), selectinload(Matter.responsible_lawyer))
+    page = paginate(session, stmt, params)
+    hours = TimeEntryRepository(session, current.firm_id).unbilled_hours_by_matter([m.id for m in page["items"]])
+    page["items"] = [matter_summary(m, unbilled_hours=hours.get(m.id, 0.0)) for m in page["items"]]
+    return page
 
 
 def search_matters(session: Session, current: CurrentUser, q: str, limit: int = 20) -> list[dict]:
@@ -99,7 +102,12 @@ def search_matters(session: Session, current: CurrentUser, q: str, limit: int = 
     ]
 
 
-def matter_summary(matter: Matter, time_repo: TimeEntryRepository) -> dict:
+def matter_summary(
+    matter: Matter, time_repo: TimeEntryRepository | None = None, unbilled_hours: float | None = None
+) -> dict:
+    """List-row view of a matter. Pass unbilled_hours when already computed for a page (avoids a query per row)."""
+    if unbilled_hours is None:
+        unbilled_hours = time_repo.unbilled_hours(matter.id)
     return {
         "id": matter.id,
         "title": matter.title,
@@ -108,7 +116,7 @@ def matter_summary(matter: Matter, time_repo: TimeEntryRepository) -> dict:
         "client_id": matter.client_id,
         "client_name": matter.client.name,
         "responsible_lawyer": matter.responsible_lawyer.name if matter.responsible_lawyer else None,
-        "unbilled_hours": time_repo.unbilled_hours(matter.id),
+        "unbilled_hours": unbilled_hours,
         "opened_on": matter.opened_on,
     }
 

@@ -80,3 +80,49 @@ def test_search_by_client_name(client):
 
 def test_search_is_firm_scoped(client):
     assert client.get("/matters/search?q=murphy", headers=headers(US_FIRM)).json() == []
+
+
+def _seed_many_matters(session, n=250):
+    """n matters with distinct clients and lawyers, and a mix of billed/unbilled/non-billable time."""
+    from tests.factories import make_client, make_time, make_user
+
+    for i in range(n):
+        c = make_client(session, US_FIRM)
+        lawyer = make_user(session, US_FIRM)
+        m = make_matter(session, US_FIRM, c.id, responsible_lawyer_id=lawyer.id if i % 3 else None)
+        make_time(session, m, DANA_OWNER, hours=0.5 * (i % 4))
+        make_time(session, m, DANA_OWNER, hours=2.0, billable=False)
+    session.commit()
+    session.expire_all()
+
+
+def test_list_matters_query_count_is_constant(client, session, query_counter):
+    # Issue 11: matters list ran one query per row (N+1). Uses page=1 for both sizes; with the
+    # issue 04 offset bug page=1 is rows 10-19 / 100-199, still full pages, so both cases hold.
+    _seed_many_matters(session)
+    counts = {}
+    for size in (10, 100):
+        session.expire_all()
+        with query_counter() as q:
+            r = client.get(f"/matters?page=1&page_size={size}", headers=headers(US_FIRM))
+        assert r.status_code == 200
+        assert len(r.json()["items"]) == size
+        counts[size] = q.count
+    assert counts[100] == counts[10], counts
+    assert counts[100] <= 8, counts  # auth + count + page + 2 eager loads + one hours query
+
+
+def test_list_matters_values_match_per_row_lookup(client, session):
+    # Same response values as the old per-row code: client name, lawyer name, unbilled hours.
+    from app.models import Matter
+    from app.repositories.billing import TimeEntryRepository
+
+    _seed_many_matters(session, n=120)
+    items = client.get("/matters?page=1&page_size=100", headers=headers(US_FIRM)).json()["items"]
+    assert items
+    repo = TimeEntryRepository(session, US_FIRM)
+    for item in items:
+        m = session.get(Matter, item["id"])
+        assert item["client_name"] == m.client.name
+        assert item["responsible_lawyer"] == (m.responsible_lawyer.name if m.responsible_lawyer else None)
+        assert item["unbilled_hours"] == repo.unbilled_hours(m.id)
