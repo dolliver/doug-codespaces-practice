@@ -65,3 +65,24 @@ def test_tax_rounds_half_up(session, owner):
     session.commit()
     inv = invoice_service.create_draft(session, owner, m.id)
     assert (inv.tax, inv.total) == (0.83, 10.83)
+
+
+def test_line_amount_is_rounded_half_up_from_exact_product(session, owner):
+    # 0.1 h at 64.85 = 6.485 exactly; the float product is 6.484999..., which used to bill 6.48.
+    m = make_matter(session, US_FIRM, 1)
+    make_time(session, m, DANA_OWNER, hours=0.1, rate=64.85)
+    session.commit()
+    inv = invoice_service.create_draft(session, owner, m.id)
+    assert [line.amount for line in inv.lines] == [6.49]
+    assert inv.subtotal == 6.49
+
+
+def test_subtotal_is_the_sum_of_the_rounded_lines(session, owner):
+    # Three lines of 0.1 h at 33.33 = 3.333 each: shown as 3.33, so the subtotal is 9.99, not 10.00.
+    m = make_matter(session, US_FIRM, 1)
+    for _ in range(3):
+        make_time(session, m, DANA_OWNER, hours=0.1, rate=33.33)
+    session.commit()
+    inv = invoice_service.create_draft(session, owner, m.id)
+    assert [line.amount for line in inv.lines] == [3.33, 3.33, 3.33]
+    assert (inv.subtotal, inv.tax, inv.total) == (9.99, 0.82, 10.81)

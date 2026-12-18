@@ -68,7 +68,7 @@ def _line_for_time(invoice: Invoice, entry: TimeEntry) -> InvoiceLine:
         description=entry.description or "Professional services",
         quantity=entry.hours,
         unit_price=entry.rate,
-        amount=entry.hours * entry.rate,
+        amount=float(_cents(Decimal(str(entry.hours)) * Decimal(str(entry.rate)))),
     )
 
 
@@ -81,7 +81,7 @@ def _line_for_expense(invoice: Invoice, expense: Expense) -> InvoiceLine:
         description=expense.description or "Expense",
         quantity=1,
         unit_price=expense.amount,
-        amount=expense.amount,
+        amount=float(_cents(Decimal(str(expense.amount)))),
     )
 
 
@@ -91,8 +91,8 @@ def _cents(value: Decimal) -> Decimal:
 
 
 def _recalculate_totals(invoice: Invoice) -> None:
-    # Compute in Decimal (via str() to avoid float artefacts) and round each money
-    # figure to cents, so subtotal + tax == total exactly. Columns stay Float for now.
+    # Each line is already rounded to the cent; the subtotal is the sum of the rounded
+    # lines, tax is rounded once on the subtotal, total = subtotal + tax. Columns stay Float.
     subtotal = _cents(sum((Decimal(str(line.amount)) for line in invoice.lines), Decimal("0")))
     tax = _cents(subtotal * Decimal(str(settings.sales_tax_rate)))
     invoice.subtotal = float(subtotal)
