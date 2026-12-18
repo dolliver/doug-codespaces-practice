@@ -10,7 +10,7 @@ import time as _time
 import traceback
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -32,10 +32,22 @@ def _due_jobs(session: Session, now: datetime, limit: int) -> list[Job]:
     return list(session.scalars(stmt))
 
 
+def _claim(session: Session, job: Job) -> bool:
+    """Atomically move a job from queued to running; False if another worker got it first."""
+    result = session.execute(update(Job).where(Job.id == job.id, Job.status == "queued").values(status="running"))
+    session.commit()
+    if result.rowcount == 0:
+        return False
+    session.refresh(job)
+    return True
+
+
 def run_pending(session: Session, now: datetime | None = None, limit: int | None = None) -> dict:
     now = now or utcnow()
     stats = {"done": 0, "failed": 0, "retried": 0}
     for job in _due_jobs(session, now, limit or settings.job_batch_size):
+        if not _claim(session, job):
+            continue
         fn = HANDLERS.get(job.kind)
         job.attempts += 1
         attempts = job.attempts
@@ -56,6 +68,7 @@ def run_pending(session: Session, now: datetime | None = None, limit: int | None
                 job.status = "failed"
                 stats["failed"] += 1
             else:
+                job.status = "queued"
                 job.run_after = now + timedelta(minutes=5 * job.attempts)
                 stats["retried"] += 1
             session.commit()

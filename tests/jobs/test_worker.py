@@ -1,7 +1,10 @@
 from datetime import date, datetime, timedelta, timezone
 
+from sqlalchemy.orm import sessionmaker
+
+from app.jobs import worker
 from app.jobs.queue import enqueue
-from app.jobs.worker import run_pending
+from app.jobs.worker import _due_jobs, run_pending
 from app.models import Job, Notification
 from app.services import invoice_service
 from tests.conftest import DANA_OWNER, US_FIRM, as_user
@@ -48,3 +51,30 @@ def test_unknown_job_kind_fails_after_max_attempts(session):
     session.refresh(job)
     assert job.status == "failed"
     assert job.attempts == 3
+
+
+def test_two_workers_with_same_batch_send_one_reminder(session, engine, monkeypatch):
+    """Issue 15: replicas that fetch the same queued job must not both run it."""
+    inv = _overdue_invoice(session)
+    other = sessionmaker(bind=engine, expire_on_commit=False)()
+    stale_batch = _due_jobs(other, FAR_FUTURE, 10)  # worker B fetches before worker A runs
+    assert len(stale_batch) == 1
+
+    run_pending(session, now=FAR_FUTURE)  # worker A runs the job and commits
+    monkeypatch.setattr(worker, "_due_jobs", lambda *_: stale_batch)
+    stats_b = run_pending(other, now=FAR_FUTURE)  # worker B continues with its stale batch
+    other.close()
+
+    assert stats_b["done"] == 0
+    assert session.query(Notification).filter_by(related_id=inv.id).count() == 1
+    steps = sorted(j.payload["step"] for j in session.query(Job).filter_by(kind="invoice_reminder"))
+    assert steps == [0, 1]
+
+
+def test_retried_job_goes_back_to_queued(session):
+    job = enqueue(session, firm_id=US_FIRM, kind="does_not_exist", payload={})
+    session.commit()
+    stats = run_pending(session, now=FAR_FUTURE)
+    session.refresh(job)
+    assert stats["retried"] == 1
+    assert job.status == "queued"
