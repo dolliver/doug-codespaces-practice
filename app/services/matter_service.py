@@ -1,3 +1,4 @@
+import math
 from datetime import date
 
 from sqlalchemy import select
@@ -127,6 +128,8 @@ def set_access(session: Session, current: CurrentUser, matter_id: int, user_id: 
 
 def set_rate(session: Session, current: CurrentUser, matter_id: int, user_id: int, rate: float) -> MatterRate:
     require_role(current, Role.OWNER, Role.LAWYER)
+    if not math.isfinite(rate):
+        raise ValidationFailed("rate must be a finite number")
     if rate < 0:
         raise ValidationFailed("rate must not be negative")
     matter = get_matter(session, current, matter_id)

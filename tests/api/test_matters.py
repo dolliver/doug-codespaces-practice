@@ -1,3 +1,7 @@
+import pytest
+from sqlalchemy import func, select
+
+from app.models import MatterRate
 from app.models.matter import AccessMode
 from tests.conftest import ACME, DANA_OWNER, MURPHY_IE, PRIYA_STAFF, SAM_LAWYER, US_FIRM, headers
 from tests.factories import make_matter
@@ -82,11 +86,15 @@ def test_search_is_firm_scoped(client):
     assert client.get("/matters/search?q=murphy", headers=headers(US_FIRM)).json() == []
 
 
-def test_negative_matter_rate_rejected(client):
+def test_negative_matter_rate_rejected(client, session):
     # Issue 17: a typo like -250 must not become a matter rate (it would bill negative time lines).
+    rows_before = session.scalar(select(func.count()).select_from(MatterRate))
     r = client.put("/matters/1/rates", json={"user_id": SAM_LAWYER, "rate": -250}, headers=headers(US_FIRM))
     assert r.status_code == 400
     assert r.json()["error"]["code"] == "validation_failed"
+    # Nothing is written and nothing is audited for a rejected rate.
+    assert session.scalar(select(func.count()).select_from(MatterRate)) == rows_before
+    assert "matter.rate_set" not in client.get("/audit/export.csv", headers=headers(US_FIRM)).text
     entry = client.post(
         "/matters/1/time-entries",
         json={"user_id": SAM_LAWYER, "worked_on": "2026-03-02", "hours": 1},
@@ -98,3 +106,22 @@ def test_negative_matter_rate_rejected(client):
 def test_zero_matter_rate_allowed(client):
     r = client.put("/matters/1/rates", json={"user_id": SAM_LAWYER, "rate": 0}, headers=headers(US_FIRM))
     assert r.status_code == 200
+
+
+@pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity"])
+def test_non_finite_matter_rate_rejected(client, session, literal):
+    # The JSON parser accepts these literals, so they reach the service as floats.
+    rows_before = session.scalar(select(func.count()).select_from(MatterRate))
+    body = f'{{"user_id": {SAM_LAWYER}, "rate": {literal}}}'
+    r = client.put(
+        "/matters/1/rates", content=body, headers={**headers(US_FIRM), "Content-Type": "application/json"}
+    )
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "validation_failed"
+    assert session.scalar(select(func.count()).select_from(MatterRate)) == rows_before
+
+
+def test_staff_cannot_set_matter_rate(client):
+    r = client.put("/matters/1/rates", json={"user_id": SAM_LAWYER, "rate": 250}, headers=headers(US_FIRM, PRIYA_STAFF))
+    assert r.status_code == 403
+    assert "matter.rate_set" not in client.get("/audit/export.csv", headers=headers(US_FIRM)).text
