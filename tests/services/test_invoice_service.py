@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.core.errors import Conflict
-from app.models import Job
+from app.models import AuditEvent, Invoice, Job
 from app.services import invoice_service
 from tests.conftest import DANA_OWNER, US_FIRM, as_user
 from tests.factories import make_expense, make_matter, make_time
@@ -57,12 +57,15 @@ def test_same_work_cannot_be_issued_on_two_invoices(session, owner):
     first = invoice_service.create_draft(session, owner, m.id)
     second = invoice_service.create_draft(session, owner, m.id)
     invoice_service.issue(session, owner, first.id)
+    audits = session.query(AuditEvent).count()
 
     with pytest.raises(Conflict) as exc:
         invoice_service.issue(session, owner, second.id)
 
     assert "already billed" in exc.value.message
+    assert first.number in exc.value.message  # names the invoice that holds the work (same firm)
     session.expire_all()
+    assert session.query(AuditEvent).count() == audits
     assert second.status.value == "draft"
     assert second.number is None
     assert entry.invoice_id == first.id
@@ -99,3 +102,61 @@ def test_rejected_duplicate_draft_can_be_voided_without_releasing_work(session, 
 
     assert second.status.value == "void"
     assert entry.invoice_id == first.id
+
+
+def _written(session):
+    """Counts of everything an issue writes: audit events, jobs, numbered invoices."""
+    return (
+        session.query(AuditEvent).count(),
+        session.query(Job).count(),
+        session.query(Invoice).filter(Invoice.number.is_not(None)).count(),
+    )
+
+
+def _overlapping_drafts(session, owner):
+    """First draft holds one time entry; second holds that entry plus a new entry and expense."""
+    m = make_matter(session, US_FIRM, 1)
+    old = make_time(session, m, DANA_OWNER, hours=1, rate=100)
+    session.commit()
+    first = invoice_service.create_draft(session, owner, m.id)
+    new_entry = make_time(session, m, DANA_OWNER, hours=3, rate=100)
+    new_expense = make_expense(session, m, amount=10)
+    session.commit()
+    second = invoice_service.create_draft(session, owner, m.id)
+    assert len(second.lines) == 3
+    return first, second, old, new_entry, new_expense
+
+
+def test_partial_overlap_rejects_whole_issue_and_writes_nothing(session, owner):
+    first, second, old, new_entry, new_expense = _overlapping_drafts(session, owner)
+    invoice_service.issue(session, owner, first.id)
+    before = _written(session)
+
+    with pytest.raises(Conflict):
+        invoice_service.issue(session, owner, second.id)
+
+    assert not session.dirty and not session.new
+    session.expire_all()
+    assert second.status.value == "draft" and second.number is None
+    assert old.invoice_id == first.id
+    assert new_entry.invoice_id is None and new_expense.invoice_id is None
+    assert _written(session) == before
+
+
+def test_issue_that_loses_the_race_is_rejected_and_writes_nothing(session, owner, monkeypatch):
+    # Simulates two issue requests in the same instant: the pre-check saw the work as free
+    # (patched out here), but another invoice took it before this one could claim it.
+    first, second, old, new_entry, new_expense = _overlapping_drafts(session, owner)
+    invoice_service.issue(session, owner, first.id)
+    before = _written(session)
+    monkeypatch.setattr(invoice_service, "_ensure_sources_not_billed_elsewhere", lambda *a, **k: None)
+
+    with pytest.raises(Conflict) as exc:
+        invoice_service.issue(session, owner, second.id)
+
+    assert "already billed" in exc.value.message
+    session.expire_all()
+    assert second.status.value == "draft" and second.number is None
+    assert old.invoice_id == first.id
+    assert new_entry.invoice_id is None and new_expense.invoice_id is None
+    assert _written(session) == before

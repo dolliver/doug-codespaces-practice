@@ -2,6 +2,7 @@
 
 from datetime import date, datetime, time, timedelta, timezone
 
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
@@ -129,21 +130,33 @@ def _ensure_sources_not_billed_elsewhere(session: Session, invoice: Invoice) -> 
     for line in invoice.lines:
         source = (time_repo if line.kind == "time" else expense_repo).get(line.source_id)
         if source is not None and source.invoice_id not in (None, invoice.id):
-            raise Conflict(
-                "cannot issue: this invoice includes work already billed on another invoice",
-                kind=line.kind,
-                source_id=line.source_id,
-                billed_on_invoice_id=source.invoice_id,
-            )
+            raise _already_billed(session, invoice, line, source.invoice_id)
+
+
+def _already_billed(session: Session, invoice: Invoice, line: InvoiceLine, other_id: int) -> Conflict:
+    other = InvoiceRepository(session, invoice.firm_id).get(other_id)  # firm-scoped: never another firm's number
+    number = f" ({other.number})" if other is not None and other.number else ""
+    return Conflict(
+        f"cannot issue: this invoice includes work already billed on another invoice{number}",
+        kind=line.kind,
+        source_id=line.source_id,
+        billed_on_invoice_id=other_id,
+    )
 
 
 def _mark_sources_billed(session: Session, invoice: Invoice) -> None:
-    time_repo = TimeEntryRepository(session, invoice.firm_id)
-    expense_repo = ExpenseRepository(session, invoice.firm_id)
+    """Claim each source with a conditional UPDATE, so an issue that lost a race cannot also take it."""
     for line in invoice.lines:
-        source = (time_repo if line.kind == "time" else expense_repo).get(line.source_id)
-        if source is not None:
-            source.invoice_id = invoice.id
+        model = TimeEntry if line.kind == "time" else Expense
+        mine = (model.id == line.source_id, model.firm_id == invoice.firm_id)
+        free = or_(model.invoice_id.is_(None), model.invoice_id == invoice.id)
+        if session.execute(update(model).where(*mine, free).values(invoice_id=invoice.id)).rowcount:
+            continue
+        holder = session.execute(select(model.invoice_id).where(*mine)).scalar_one_or_none()
+        if holder is not None:  # a missing source is skipped, as before
+            error = _already_billed(session, invoice, line, holder)
+            session.rollback()  # undo the number, status and any sources claimed so far
+            raise error
 
 
 def void(session: Session, current: CurrentUser, invoice_id: int, reason: str) -> Invoice:
