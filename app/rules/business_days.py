@@ -17,13 +17,18 @@ def next_business_day(d: date, jurisdiction: str = "US-FED") -> date:
 
 
 def add_business_days(start: date, days: int, jurisdiction: str = "US-FED") -> date:
-    """The date `days` court days after `start` (the trigger date)."""
+    """The date `days` court days after `start` (the trigger date).
+
+    The trigger day itself is not counted; counting starts the next day and
+    skips weekends and the jurisdiction's court holidays (mirrors
+    `subtract_business_days`).
+    """
     current = start
     counted = 0
     while counted < days:
-        if current.weekday() < 5:
-            counted += 1
         current += timedelta(days=1)
+        if is_business_day(current, jurisdiction):
+            counted += 1
     return current
 
 

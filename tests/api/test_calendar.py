@@ -32,3 +32,10 @@ def test_unknown_rule(client):
 def test_rules_listed(client):
     codes = {r["code"] for r in client.get("/deadlines/rules").json()}
     assert {"RESPONSE", "PRETRIAL-BRIEF"} <= codes
+
+
+def test_response_deadline_skips_christmas_and_new_year(client):
+    # Issue 03: served Fri 18 Dec 2026, 10 court days (US-FED) -> Tue 5 Jan 2027.
+    r = client.get("/deadlines/response?served_on=2026-12-18&days=10&jurisdiction=US-FED", headers=H)
+    assert r.status_code == 200, r.text
+    assert r.json()["due_on"] == "2027-01-05"
