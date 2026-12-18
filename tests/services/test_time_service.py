@@ -20,6 +20,9 @@ from tests.conftest import SAM_LAWYER, US_FIRM, headers
         (1.5, 1.5),
         (2.5, 2.5),
         (24, 24.0),
+        (0.1 + 0.2, 0.3),  # 0.30000000000000004: float noise on an exact unit must not add a unit
+        (1.1 + 2.2, 3.3),  # 3.3000000000000003
+        (0.0000001, 0.1),  # a real duration below the noise threshold still bills one unit
     ],
 )
 def test_normalise_hours_rounds_up_to_6_minute_units(hours, expected):
@@ -37,3 +40,16 @@ def test_short_call_logged_via_api_is_not_zero(client):
     r = client.post("/matters/1/time-entries", json=body, headers=headers(US_FIRM))
     assert r.status_code == 201, r.text
     assert r.json()["hours"] == 0.1
+
+
+def test_editing_hours_applies_the_same_rounding(client):
+    h = headers(US_FIRM)
+    body = {"user_id": SAM_LAWYER, "worked_on": "2026-03-02", "hours": 1.0}
+    created = client.post("/matters/1/time-entries", json=body, headers=h)
+    assert created.status_code == 201, created.text
+    r = client.patch(f"/time-entries/{created.json()['id']}", json={"hours": 0.11}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["hours"] == 0.2
+    noisy = client.patch(f"/time-entries/{created.json()['id']}", json={"hours": 0.1 + 0.2}, headers=h)
+    assert noisy.status_code == 200, noisy.text
+    assert noisy.json()["hours"] == 0.3

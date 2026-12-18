@@ -32,11 +32,14 @@ def normalise_hours(hours: float) -> float:
 
     Engagement letters bill in 6-minute units, rounded up, minimum one unit,
     so any positive duration bills at least 0.1 h (issue 13). Decimal(str())
-    avoids float error such as 0.15 / 0.1 == 1.4999...
+    avoids float error such as 0.15 / 0.1 == 1.4999...; round(hours, 6) first
+    drops float noise such as 0.1 + 0.2 == 0.30000000000000004, which would
+    otherwise bill an extra unit.
     """
     if hours <= 0 or hours > MAX_HOURS_PER_ENTRY:
         raise ValidationFailed(f"hours must be between 0 and {MAX_HOURS_PER_ENTRY}")
-    return float(Decimal(str(hours)).quantize(BILLING_INCREMENT_HOURS, rounding=ROUND_CEILING))
+    units = Decimal(str(round(hours, 6))).quantize(BILLING_INCREMENT_HOURS, rounding=ROUND_CEILING)
+    return float(max(units, BILLING_INCREMENT_HOURS))
 
 
 def log_time(session: Session, current: CurrentUser, matter_id: int, data) -> TimeEntry:
