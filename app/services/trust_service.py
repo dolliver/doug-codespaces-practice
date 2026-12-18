@@ -52,6 +52,9 @@ def withdraw(session: Session, current: CurrentUser, client_id: int, amount: flo
     # Trust money belongs to each client: a withdrawal may only use this client's own balance.
     if repo.client_balance(client_id) < amount:
         raise InsufficientFunds("client trust balance is too low")
+    # The pooled account must not go negative either (a client may already be negative from old data).
+    if repo.firm_balance() < amount:
+        raise InsufficientFunds("not enough money in trust")
     repo.add(
         TrustTransaction(
             client_id=client_id, matter_id=matter_id, kind=TrustKind.WITHDRAWAL, amount=amount, memo=memo,
